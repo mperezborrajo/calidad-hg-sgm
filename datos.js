@@ -25,7 +25,17 @@ export const CATALOGO = {
     'Melón': ['MELON CANTALUP', 'MELON GALIA'],
     'Uva': ['UVA BLANCA', 'UVA RED GLOBE']
   },
-  SGMP: {} // sin referencias todavía: se pueden añadir a mano desde la app
+  // Tarifa semanal SGM Portugal a Vegalsa (S51, 12-18/12/2026) y pedidos de entrega Vego.
+  SGMP: {
+    'Pera': ['PERA ROCHA 1 MANTO', 'PERA ROCHA TARRINA 1KG', 'PERA MORETTINI 1 MANTO'],
+    'Naranja': ['NARANJA GRANEL', 'NARANJA POSTRE BOLSA 2KG', 'NARANJA ZUMO BOLSA 2KG', 'NARANJA ZUMO BOLSA 3KG', 'NARANJA ZUMO BOLSA 5KG', 'NARANJA COLOCADA CASH', 'NARANJA HOSTELERIA CASH'],
+    'Repollo': ['REPOLLO CORAZON GRANEL', 'REPOLLO RIZO GRANEL'],
+    'Brócoli': ['BROCOLI GRANEL'],
+    'Lechuga': ['LECHUGA LISA FLOWPACK', 'LECHUGA RIZA FLOWPACK', 'LECHUGA LISA MORADA FLOWPACK'],
+    'Cebolleta': ['CEBOLLETA MANOJO FLOWPACK'],
+    'Puerro': ['PUERRO FLOWPACK', 'PUERRO EXTRA BANDEJA 500G'],
+    'Calabaza': ['CALABAZA CACAHUETE GRANEL']
+  }
 };
 
 export const PROBLEMAS = ['Podrido', 'Calibre', 'Peso', 'Golpeado', 'Deshidratado', 'Mal etiquetado', 'Defectos epidérmicos', 'Quemado'];
