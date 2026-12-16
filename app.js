@@ -3,6 +3,7 @@ import { muestra, loteDefecto, resumen, numCasillas } from './reglas.js';
 import * as db from './db.js';
 import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
+import { USUARIO } from './config.js';
 
 const $ = s => document.querySelector(s);
 const vista = $('#vista');
@@ -321,7 +322,7 @@ async function panelNube() {
   if (!nube.activa()) return null;
   const s = await nube.sesion();
   if (s) return bloque('Copia en la nube',
-    h('p', { class: 'mut' }, s.email),
+    h('p', { class: 'mut' }, s.email === USUARIO.email ? USUARIO.nombre : s.email),
     h('p', { id: 'estado-nube' }, await textoNube()),
     h('button', { type: 'button', class: 'boton', onclick: subir }, 'Subir ahora'),
     h('button', { type: 'button', class: 'enlace', onclick: async () => { await nube.salir(); pintar(); } }, 'Cerrar sesión'));
@@ -329,9 +330,9 @@ async function panelNube() {
     h('form', {
       onsubmit: async e => {
         e.preventDefault();
-        const { email, clave } = e.target.elements;
+        const { clave } = e.target.elements;
         try {
-          await nube.entrar(email.value.trim(), clave.value);
+          await nube.entrar(USUARIO.email, clave.value);
         } catch (err) {
           return aviso(err.status ? 'No se pudo entrar: ' + err.message : 'Sin conexión.');
         }
@@ -339,7 +340,7 @@ async function panelNube() {
         subir();
       }
     },
-      campo('Correo', h('input', { name: 'email', type: 'email', autocomplete: 'username', required: true })),
+      campo('Usuario', h('input', { name: 'usuario', value: USUARIO.nombre, autocomplete: 'username', readonly: true })),
       campo('Contraseña', h('input', { name: 'clave', type: 'password', autocomplete: 'current-password', required: true })),
       h('button', { type: 'submit', class: 'boton' }, 'Entrar y subir')));
 }
