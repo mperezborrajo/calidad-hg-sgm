@@ -1,5 +1,5 @@
 import { NEGOCIOS, CATALOGO, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS } from './datos.js';
-import { muestra, loteDefecto, resumen, numCasillas } from './reglas.js';
+import { muestra, loteDefecto, resumen, numCasillas, operariosDe } from './reglas.js';
 import * as db from './db.js';
 import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
@@ -148,7 +148,9 @@ async function empezar() {
 function abrirCaja(n) {
   const control = c;
   const previa = control.revisadas[n];
-  const caja = previa ? { ...previa, problemas: [...previa.problemas] } : { operario: '', sinNumero: false, problemas: [] };
+  const caja = previa
+    ? { sinNumero: previa.sinNumero, operarios: [...operariosDe(previa)], problemas: [...previa.problemas] }
+    : { sinNumero: false, operarios: [], problemas: [] };
   const dlg = $('#caja');
 
   function pintarCaja(error = '') {
@@ -157,18 +159,24 @@ function abrirCaja(n) {
     const y = dlg.scrollTop;
     dlg.replaceChildren(
       h('h2', {}, 'Caja ' + n),
-      boton(caja.sinNumero, caja.sinNumero ? '✔ La caja venía SIN número' : 'La caja venía SIN número', () => (caja.sinNumero = !caja.sinNumero), 'ancho aviso-num'),
-      h('p', { class: 'rotulo' }, caja.sinNumero ? '¿Qué operario se olvidó de ponerlo?' : 'Número de operario'),
-      caja.sinNumero && h('p', { class: 'mut' }, 'Si no lo sabes, deja los números sin marcar.'),
+      boton(caja.sinNumero, caja.sinNumero ? '✔ La caja venía SIN número' : 'La caja venía SIN número', () => {
+        caja.sinNumero = !caja.sinNumero;
+        if (!caja.sinNumero && caja.operarios.length > 1) caja.operarios = []; // con numero solo puede ser uno
+      }, 'ancho aviso-num'),
+      h('p', { class: 'rotulo' }, caja.sinNumero ? '¿Quién pudo olvidarse de ponerlo?' : 'Número de operario'),
+      caja.sinNumero && h('p', { class: 'mut' }, 'Puedes marcar varios. Si no lo sabes, déjalos sin marcar.'),
       h('div', { class: 'numeros' }, Array.from({ length: OPERARIOS }, (_, i) => String(i + 1)).map(o =>
-        boton(caja.operario === o, o, () => (caja.operario = caja.operario === o ? '' : o)))),
+        boton(caja.operarios.includes(o), o, () => {
+          if (caja.operarios.includes(o)) caja.operarios = caja.operarios.filter(x => x !== o);
+          else caja.operarios = caja.sinNumero ? [...caja.operarios, o].sort((a, b) => a - b) : [o];
+        }))),
       h('p', { class: 'rotulo' }, 'Problemas (puedes marcar varios)'),
       h('div', { class: 'problemas' }, PROBLEMAS.map(p => boton(caja.problemas.includes(p), p,
         () => (caja.problemas = caja.problemas.includes(p) ? caja.problemas.filter(x => x !== p) : [...caja.problemas, p]), 'mal'))),
       h('p', { class: 'error', role: 'alert' }, error),
       h('button', {
         type: 'button', class: 'principal', id: 'guardar-caja', onclick: async () => {
-          if (!caja.operario && !caja.sinNumero) return pintarCaja('Marca el número de operario, o que la caja venía sin número.');
+          if (!caja.operarios.length && !caja.sinNumero) return pintarCaja('Marca el número de operario, o que la caja venía sin número.');
           dlg.close();
           await cambiarControl({ revisadas: { ...control.revisadas, [n]: { ...caja, hora: previa?.hora || hora() } } }, true, control);
         }
@@ -192,6 +200,12 @@ function abrirCaja(n) {
 
 // ---------- control abierto ----------
 
+function textoCasilla(x) {
+  const ops = operariosDe(x);
+  const quien = !ops.length ? 'op ?' : ops.length > 2 ? ops.length + ' op.' : 'op ' + ops.join(',');
+  return quien + (x.sinNumero ? ' · s/n' : '');
+}
+
 function casillas() {
   return h('div', { class: 'casillas' }, Array.from({ length: numCasillas(c) }, (_, i) => {
     const n = i + 1;
@@ -204,7 +218,7 @@ function casillas() {
       onclick: () => abrirCaja(n)
     },
       h('b', {}, (!x ? '' : incidencia ? '⚠ ' : '✔ ') + n),
-      x && h('small', {}, (x.operario ? 'op ' + x.operario : 'op ?') + (x.sinNumero ? ' · s/n' : '')));
+      x && h('small', {}, textoCasilla(x)));
   }));
 }
 
@@ -370,7 +384,7 @@ async function compartir(x, pdf) {
 function exportarCSV(lista) {
   const cab = ['Fecha', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen'];
   const filas = lista.flatMap(x => Object.entries(x.revisadas || {}).map(([n, r]) => [
-    fechaES(x.fecha), NEGOCIOS[x.negocio], x.producto, x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, r.operario, r.sinNumero ? 'Sí' : '',
+    fechaES(x.fecha), NEGOCIOS[x.negocio], x.producto, x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? 'Sí' : '',
     ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, x.dictamen]));
   // las comillas evitan romper columnas; el apóstrofo, que Excel ejecute un texto como fórmula
   const celda = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';

@@ -18,6 +18,9 @@ export function muestra(cajas, nivel = 'II') {
 // casillas a mostrar: la muestra más las extra, sin esconder nunca una caja ya controlada
 export const numCasillas = x => Math.max(x.muestra + (x.extra || 0), ...Object.keys(x.revisadas || {}).map(Number));
 
+// operarios de una caja: uno solo si venia numerada; varios posibles si venia sin numero
+export const operariosDe = caja => caja.operarios ?? (caja.operario ? [caja.operario] : []);
+
 export function resumen(x) {
   // inspecciones guardadas con la primera versión: no tenían detalle por caja
   if (!x.revisadas) return { hechas: x.controladas, conIncidencia: 0, sinNumero: 0, problemas: x.problemas || {}, operarios: {} };
@@ -28,10 +31,13 @@ export function resumen(x) {
     if (incidencia) r.conIncidencia++;
     if (caja.sinNumero) r.sinNumero++;
     for (const p of caja.problemas) r.problemas[p] = (r.problemas[p] || 0) + 1;
-    const o = (r.operarios[caja.operario || '?'] ||= { cajas: 0, incidencias: 0, sinNumero: 0 });
-    o.cajas++;
-    if (incidencia) o.incidencias++;
-    if (caja.sinNumero) o.sinNumero++;
+    const ops = operariosDe(caja);
+    for (const n of ops.length ? ops : ['?']) {
+      const o = (r.operarios[n] ||= { cajas: 0, incidencias: 0, sinNumero: 0 });
+      o.cajas++;
+      if (incidencia) o.incidencias++;
+      if (caja.sinNumero) o.sinNumero++;
+    }
   }
   return r;
 }

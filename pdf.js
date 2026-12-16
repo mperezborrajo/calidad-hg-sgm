@@ -1,6 +1,6 @@
 // Informe en PDF sin librerías: se dibuja cada página en un canvas y se mete como imagen JPEG.
 import { NEGOCIOS } from './datos.js';
-import { resumen } from './reglas.js';
+import { resumen, operariosDe } from './reglas.js';
 
 const W = 1240, H = 1754, M = 70; // A4 a 150 ppp
 const imagen = src => new Promise((ok, ko) => {
@@ -79,7 +79,7 @@ async function paginas(x) {
     y += 20;
     texto('Detalle por caja', { negrita: true, tam: 32 });
     for (const [n, caja] of Object.entries(x.revisadas))
-      texto(`Caja ${n}  ·  ${caja.hora}  ·  ${caja.operario ? 'op ' + caja.operario : 'operario ?'}${caja.sinNumero ? ' (venía sin número)' : ''}  ·  ${caja.problemas.join(', ') || 'sin problemas'}`, { tam: 24 });
+      texto(`Caja ${n}  ·  ${caja.hora}  ·  ${operariosDe(caja).length ? 'op ' + operariosDe(caja).join(', ') : 'operario ?'}${caja.sinNumero ? ' (venía sin número)' : ''}  ·  ${caja.problemas.join(', ') || 'sin problemas'}`, { tam: 24 });
     y += 20;
   }
   texto('Acciones tomadas', { negrita: true, tam: 32 });

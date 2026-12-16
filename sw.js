@@ -1,5 +1,5 @@
 // Permite usar la app sin cobertura. Subir VERSION cada vez que se cambie un archivo.
-const VERSION = 'calidad-5';
+const VERSION = 'calidad-6';
 const ARCHIVOS = ['./', 'index.html', 'style.css', 'app.js', 'datos.js', 'reglas.js', 'db.js', 'pdf.js', 'config.js', 'nube.js',
   'manifest.webmanifest', 'logo_hg.png', 'logo_sgm.png', 'icono-192.png', 'icono-512.png'];
 
