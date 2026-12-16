@@ -15,6 +15,27 @@ export function muestra(cajas, nivel = 'II') {
   return { letra, cajas: Math.min(TAMANO[letra], n) };
 }
 
+// casillas a mostrar: la muestra más las extra, sin esconder nunca una caja ya controlada
+export const numCasillas = x => Math.max(x.muestra + (x.extra || 0), ...Object.keys(x.revisadas || {}).map(Number));
+
+export function resumen(x) {
+  // inspecciones guardadas con la primera versión: no tenían detalle por caja
+  if (!x.revisadas) return { hechas: x.controladas, conIncidencia: 0, sinNumero: 0, problemas: x.problemas || {}, operarios: {} };
+  const r = { hechas: 0, conIncidencia: 0, sinNumero: 0, problemas: {}, operarios: {} };
+  for (const caja of Object.values(x.revisadas)) {
+    const incidencia = caja.problemas.length > 0 || caja.sinNumero;
+    r.hechas++;
+    if (incidencia) r.conIncidencia++;
+    if (caja.sinNumero) r.sinNumero++;
+    for (const p of caja.problemas) r.problemas[p] = (r.problemas[p] || 0) + 1;
+    const o = (r.operarios[caja.operario || '?'] ||= { cajas: 0, incidencias: 0, sinNumero: 0 });
+    o.cajas++;
+    if (incidencia) o.incidencias++;
+    if (caja.sinNumero) o.sinNumero++;
+  }
+  return r;
+}
+
 // semana ISO (la del calendario laboral europeo)
 export function semana(iso) {
   const d = new Date(iso + 'T12:00:00Z');

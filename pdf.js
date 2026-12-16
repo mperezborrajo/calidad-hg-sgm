@@ -1,5 +1,6 @@
 // Informe en PDF sin librerías: se dibuja cada página en un canvas y se mete como imagen JPEG.
 import { NEGOCIOS } from './datos.js';
+import { resumen } from './reglas.js';
 
 const W = 1240, H = 1754, M = 70; // A4 a 150 ppp
 const imagen = src => new Promise((ok, ko) => {
@@ -60,14 +61,27 @@ async function paginas(x) {
   nueva();
   texto(x.referencia, { negrita: true, tam: 40 });
   texto(`Negocio: ${NEGOCIOS[x.negocio]}   ·   Producto: ${x.producto}`);
-  texto(`Fecha: ${fechaES(x.fecha)}   ·   Lote: ${x.lote || '—'}   ·   Operario: ${x.operario || 'sin número'}`);
-  texto(`Cajas del día: ${x.cajas}   ·   Cajas controladas: ${x.controladas}   ·   Muestra MIL-STD-105E: ${x.muestra} (nivel ${x.nivel}, letra ${x.letra})`);
+  const r = resumen(x);
+  texto(`Fecha: ${fechaES(x.fecha)}   ·   Lote: ${x.lote || '—'}`);
+  texto(`Cajas del día: ${x.cajas}   ·   Muestra MIL-STD-105E: ${x.muestra} (nivel ${x.nivel}, letra ${x.letra})`);
+  texto(`Cajas controladas: ${r.hechas}   ·   Con incidencia: ${r.conIncidencia}   ·   Sin número: ${r.sinNumero}`);
   y += 20;
   texto('Problemas detectados', { negrita: true, tam: 32 });
-  const fallos = Object.entries(x.problemas);
+  const fallos = Object.entries(r.problemas);
   if (!fallos.length) texto('Ninguno');
-  for (const [p, n] of fallos) texto(`•  ${p}: ${n ? n + (n === 1 ? ' caja' : ' cajas') : 'sin indicar cajas'}`);
+  for (const [p, n] of fallos) texto(`•  ${p}: ${n} ${n === 1 ? 'caja' : 'cajas'}`);
   y += 20;
+  const operarios = Object.entries(r.operarios).sort((a, b) => (+a[0] || 99) - (+b[0] || 99));
+  if (operarios.length) {
+    texto('Por operario', { negrita: true, tam: 32 });
+    for (const [o, v] of operarios)
+      texto(`•  ${o === '?' ? 'No identificado' : 'Operario ' + o}: ${v.cajas} controladas, ${v.incidencias} con incidencia${v.sinNumero ? `, ${v.sinNumero} sin número` : ''}`);
+    y += 20;
+    texto('Detalle por caja', { negrita: true, tam: 32 });
+    for (const [n, caja] of Object.entries(x.revisadas))
+      texto(`Caja ${n}  ·  ${caja.hora}  ·  ${caja.operario ? 'op ' + caja.operario : 'operario ?'}${caja.sinNumero ? ' (venía sin número)' : ''}  ·  ${caja.problemas.join(', ') || 'sin problemas'}`, { tam: 24 });
+    y += 20;
+  }
   texto('Acciones tomadas', { negrita: true, tam: 32 });
   texto(x.acciones || '—');
   y += 20;

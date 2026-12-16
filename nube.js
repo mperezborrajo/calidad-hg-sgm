@@ -52,14 +52,17 @@ async function subirUna(x, s) {
     });
     fotos.push(ruta);
   }
-  const { subida, ...fila } = x;
+  const fila = Object.fromEntries(COLUMNAS.map(k => [k, x[k]]));
   await pedir('/rest/v1/inspecciones', {
     token: s.token, cabeceras: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    cuerpo: JSON.stringify({ ...fila, operario: fila.operario ? Number(fila.operario) : null, fotos })
+    cuerpo: JSON.stringify({ ...fila, revisadas: x.revisadas || {}, fotos })
   });
 }
 
-export const pendientes = async () => (await db.todas()).filter(x => !x.subida);
+const COLUMNAS = ['id', 'creada', 'fecha', 'negocio', 'producto', 'referencia', 'lote', 'cajas', 'muestra', 'letra', 'nivel', 'controladas', 'problemas', 'acciones', 'dictamen'];
+
+// solo se suben los controles cerrados
+export const pendientes = async () => (await db.todas()).filter(x => !x.subida && x.estado !== 'abierto');
 
 let enCurso = null;
 // devuelve el texto del error, o '' si no queda nada por subir o no toca subir
@@ -73,8 +76,9 @@ export function sincronizar() {
         if (!s) return '';
         for (const x of lista) {
           await subirUna(x, s);
-          // si se ha borrado mientras subía, no se vuelve a crear
-          if ((await db.todas()).some(y => y.id === x.id)) await db.guardar({ ...x, subida: true });
+          // si mientras subía se ha borrado o reabierto, no se toca
+          const actual = (await db.todas()).find(y => y.id === x.id);
+          if (actual && actual.estado !== 'abierto' && actual.cerrada === x.cerrada) await db.guardar({ ...actual, subida: true });
         }
       }
       return '';

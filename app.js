@@ -1,5 +1,5 @@
 import { NEGOCIOS, CATALOGO, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS } from './datos.js';
-import { muestra, loteDefecto } from './reglas.js';
+import { muestra, loteDefecto, resumen, numCasillas } from './reglas.js';
 import * as db from './db.js';
 import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
@@ -12,7 +12,7 @@ function h(tag, props = {}, ...hijos) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'value' || k === 'checked') continue;
+    else if (k === 'value') continue;
     else if (v !== false && v != null) e.setAttribute(k, v);
   }
   e.append(...hijos.flat(Infinity).filter(x => x !== null && x !== false && x !== undefined));
@@ -21,20 +21,27 @@ function h(tag, props = {}, ...hijos) {
 }
 
 const hoy = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD en hora local
-const nueva = (negocio = 'HG') => ({
-  negocio, producto: '', referencia: '', fecha: hoy(), lote: loteDefecto(negocio, hoy()), loteManual: false,
-  cajas: '', nivel: 'II', controladas: '', operario: '', problemas: {}, acciones: '', dictamen: '', fotos: []
+const hora = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const nuevoBorrador = (negocio = 'HG') => ({
+  negocio, producto: '', referencia: '', fecha: hoy(), lote: loteDefecto(negocio, hoy()), loteManual: false, cajas: '', nivel: 'II'
 });
 
-let d = nueva();          // inspección en curso
+let d = nuevoBorrador();  // datos del control que se va a empezar
+let c = null;             // control abierto en pantalla
 let propias = {};         // referencias añadidas a mano: { negocio: { producto: [ref] } }
-let pantalla = 'form';
+let pantalla = 'nuevo';
 
-// el borrador se guarda solo: si el móvil cierra la app al abrir la cámara, no se pierde nada
-const borrador = () => db.poner('borrador', d).catch(() => aviso('No se pudo guardar el borrador: revisa el espacio libre.'));
+const sinEspacio = () => aviso('No se pudo guardar: revisa el espacio libre del móvil.');
+const borrador = () => db.poner('borrador', d).catch(sinEspacio);
 function cambiar(cambios, repintar = true) {
   Object.assign(d, cambios);
   borrador();
+  if (repintar) pintar();
+}
+// cada toque se guarda al momento: el control se mantiene aunque se cierre la app
+async function cambiarControl(cambios, repintar = true, control = c) {
+  Object.assign(control, cambios);
+  try { await db.guardar(control); } catch { sinEspacio(); }
   if (repintar) pintar();
 }
 
@@ -47,10 +54,10 @@ function aviso(t) {
 }
 
 function catalogo(negocio) {
-  const c = {};
+  const todo = {};
   for (const origen of [CATALOGO[negocio], propias[negocio] || {}])
-    for (const [p, refs] of Object.entries(origen)) c[p] = [...new Set([...(c[p] || []), ...refs])];
-  return c;
+    for (const [p, refs] of Object.entries(origen)) todo[p] = [...new Set([...(todo[p] || []), ...refs])];
+  return todo;
 }
 
 const chips = (opciones, activa, alElegir, clase = '') =>
@@ -60,7 +67,7 @@ const chips = (opciones, activa, alElegir, clase = '') =>
 const campo = (titulo, control) => h('label', { class: 'campo' }, h('span', {}, titulo), control);
 const bloque = (titulo, ...hijos) => h('section', {}, h('h2', {}, titulo), hijos);
 
-// ---------- formulario ----------
+// ---------- nuevo control ----------
 
 function cambiarNegocio(negocio) {
   cambiar({ negocio, producto: '', referencia: '', lote: loteDefecto(negocio, d.fecha), loteManual: false });
@@ -77,49 +84,147 @@ function anadirReferencia() {
   cambiar({ producto, referencia: ref });
 }
 
-function textoMuestra() {
-  const m = muestra(d.cajas, d.nivel);
+function textoMuestra(cajas, nivel) {
+  const m = muestra(cajas, nivel);
   if (!m) return h('p', { class: 'mut' }, 'Escribe las cajas de hoy para saber cuántas controlar.');
   return h('p', { class: 'muestra' }, 'Controla ', h('b', {}, String(m.cajas)), m.cajas === 1 ? ' caja' : ' cajas',
-    h('small', {}, `MIL-STD-105E · nivel ${d.nivel} · letra ${m.letra}`));
+    h('small', {}, `MIL-STD-105E · nivel ${nivel} · letra ${m.letra}`));
 }
 
-function problema(p) {
-  const marcado = p in d.problemas;
-  const n = d.problemas[p] || 0;
-  const poner = v => cambiar({ problemas: { ...d.problemas, [p]: Math.max(0, v) } });
-  return h('div', { class: marcado ? 'problema on' : 'problema' },
-    h('button', {
-      type: 'button', class: 'nombre', 'aria-pressed': String(marcado),
-      onclick: () => {
-        const x = { ...d.problemas };
-        if (marcado) delete x[p]; else x[p] = 1;
-        cambiar({ problemas: x });
-      }
-    }, p),
-    marcado && h('div', { class: 'cuenta' },
-      h('button', { type: 'button', 'aria-label': 'Una caja menos', onclick: () => poner(n - 1) }, '−'),
-      h('input', { type: 'number', inputmode: 'numeric', min: 0, 'aria-label': 'Cajas con ' + p, value: n, onchange: e => poner(Math.floor(+e.target.value) || 0) }),
-      h('button', { type: 'button', 'aria-label': 'Una caja más', onclick: () => poner(n + 1) }, '+')));
+const selectorNivel = (valor, alCambiar) =>
+  h('select', { value: valor, onchange: e => alCambiar(e.target.value) },
+    h('option', { value: 'I' }, 'I (reducido)'), h('option', { value: 'II' }, 'II (general)'), h('option', { value: 'III' }, 'III (estricto)'));
+
+function formulario() {
+  const cat = catalogo(d.negocio);
+  const refs = cat[d.producto] || [];
+  const zonaMuestra = h('div', {}, textoMuestra(d.cajas, d.nivel));
+  return [
+    bloque('1. Referencia',
+      chips(Object.entries(NEGOCIOS), d.negocio, cambiarNegocio, 'tres'),
+      campo('Producto', h('select', { id: 'producto', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
+        h('option', { value: '' }, 'Elige…'), Object.keys(cat).map(p => h('option', { value: p }, p)))),
+      campo('Referencia', h('select', { id: 'referencia', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
+        h('option', { value: '' }, 'Elige…'), refs.map(r => h('option', { value: r }, r)))),
+      h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, '+ Añadir una referencia que no está'),
+      h('div', { class: 'dos' },
+        campo('Fecha', h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteDefecto(d.negocio, fecha) }); } })),
+        campo('Lote', h('input', { id: 'lote', value: d.lote, inputmode: 'numeric', oninput: e => cambiar({ lote: e.target.value, loteManual: true }, false) })))),
+    bloque('2. Muestreo',
+      campo('Cajas de hoy', h('input', {
+        id: 'cajas', type: 'number', inputmode: 'numeric', min: 1, value: d.cajas,
+        oninput: e => { cambiar({ cajas: e.target.value }, false); zonaMuestra.replaceChildren(textoMuestra(d.cajas, d.nivel)); }
+      })),
+      zonaMuestra,
+      campo('Nivel de inspección', selectorNivel(d.nivel, nivel => cambiar({ nivel })))),
+    h('button', { type: 'button', class: 'principal', onclick: empezar }, 'Empezar control')
+  ];
+}
+
+async function empezar() {
+  const m = muestra(d.cajas, d.nivel);
+  const falta = !d.referencia ? 'la referencia' : !m ? 'las cajas de hoy' : '';
+  if (falta) return aviso('Falta ' + falta + '.');
+  const lista = await db.todas();
+  const igual = lista.find(x => x.estado === 'abierto' && x.negocio === d.negocio && x.referencia === d.referencia && x.lote === d.lote && x.fecha === d.fecha);
+  if (igual) {
+    aviso('Ese control ya estaba abierto.');
+    return abrir(igual);
+  }
+  const { loteManual, ...datos } = d;
+  const nuevo = {
+    ...datos, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), creada: new Date().toISOString(), estado: 'abierto',
+    cajas: Math.floor(+d.cajas), muestra: m.cajas, letra: m.letra, extra: 0, revisadas: {}, fotos: [], acciones: '', dictamen: ''
+  };
+  try { await db.guardar(nuevo); } catch { return sinEspacio(); }
+  d = nuevoBorrador(d.negocio);
+  borrador();
+  abrir(nuevo);
+}
+
+// ---------- ficha de una caja ----------
+
+function abrirCaja(n) {
+  const control = c;
+  const previa = control.revisadas[n];
+  const caja = previa ? { ...previa, problemas: [...previa.problemas] } : { operario: '', sinNumero: false, problemas: [] };
+  const dlg = $('#caja');
+
+  function pintarCaja(error = '') {
+    const boton = (marcado, texto, alPulsar, clase = '') =>
+      h('button', { type: 'button', class: (marcado ? 'op on ' : 'op ') + clase, 'aria-pressed': String(marcado), onclick: () => { alPulsar(); pintarCaja(); } }, texto);
+    const y = dlg.scrollTop;
+    dlg.replaceChildren(
+      h('h2', {}, 'Caja ' + n),
+      boton(caja.sinNumero, caja.sinNumero ? '✔ La caja venía SIN número' : 'La caja venía SIN número', () => (caja.sinNumero = !caja.sinNumero), 'ancho aviso-num'),
+      h('p', { class: 'rotulo' }, caja.sinNumero ? '¿Qué operario se olvidó de ponerlo?' : 'Número de operario'),
+      caja.sinNumero && h('p', { class: 'mut' }, 'Si no lo sabes, deja los números sin marcar.'),
+      h('div', { class: 'numeros' }, Array.from({ length: OPERARIOS }, (_, i) => String(i + 1)).map(o =>
+        boton(caja.operario === o, o, () => (caja.operario = caja.operario === o ? '' : o)))),
+      h('p', { class: 'rotulo' }, 'Problemas (puedes marcar varios)'),
+      h('div', { class: 'problemas' }, PROBLEMAS.map(p => boton(caja.problemas.includes(p), p,
+        () => (caja.problemas = caja.problemas.includes(p) ? caja.problemas.filter(x => x !== p) : [...caja.problemas, p]), 'mal'))),
+      h('p', { class: 'error', role: 'alert' }, error),
+      h('button', {
+        type: 'button', class: 'principal', id: 'guardar-caja', onclick: async () => {
+          if (!caja.operario && !caja.sinNumero) return pintarCaja('Marca el número de operario, o que la caja venía sin número.');
+          dlg.close();
+          await cambiarControl({ revisadas: { ...control.revisadas, [n]: { ...caja, hora: previa?.hora || hora() } } }, true, control);
+        }
+      }, caja.problemas.length ? `Guardar con ${caja.problemas.length} problema${caja.problemas.length > 1 ? 's' : ''}` : 'Guardar sin problemas'),
+      h('button', { type: 'button', class: 'enlace', onclick: () => dlg.close() }, 'Cancelar'),
+      previa ? h('button', {
+        type: 'button', class: 'enlace peligro', onclick: async () => {
+          if (!confirm(`¿Volver a dejar la caja ${n} como pendiente?`)) return;
+          const revisadas = { ...control.revisadas };
+          delete revisadas[n];
+          dlg.close();
+          await cambiarControl({ revisadas }, true, control);
+        }
+      }, 'Dejar pendiente') : '');
+    dlg.scrollTop = y;
+  }
+  pintarCaja();
+  dlg.showModal();
+  dlg.scrollTop = 0;
+}
+
+// ---------- control abierto ----------
+
+function casillas() {
+  return h('div', { class: 'casillas' }, Array.from({ length: numCasillas(c) }, (_, i) => {
+    const n = i + 1;
+    const x = c.revisadas[n];
+    const incidencia = x && (x.problemas.length || x.sinNumero);
+    const estado = !x ? 'pendiente' : incidencia ? 'incidencia' : 'bien';
+    return h('button', {
+      type: 'button', class: 'casilla ' + estado, 'data-n': n,
+      'aria-label': `Caja ${n}: ${!x ? 'pendiente' : incidencia ? 'con incidencia' : 'sin problemas'}`,
+      onclick: () => abrirCaja(n)
+    },
+      h('b', {}, (!x ? '' : incidencia ? '⚠ ' : '✔ ') + n),
+      x && h('small', {}, (x.operario ? 'op ' + x.operario : 'op ?') + (x.sinNumero ? ' · s/n' : '')));
+  }));
 }
 
 // reduce la foto a 1280 px para que ocupe poco
 async function reducir(archivo) {
   const img = await createImageBitmap(archivo, { imageOrientation: 'from-image' });
   const e = Math.min(1, 1280 / Math.max(img.width, img.height));
-  const c = h('canvas', { width: Math.round(img.width * e), height: Math.round(img.height * e) });
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.75);
+  const lienzo = h('canvas', { width: Math.round(img.width * e), height: Math.round(img.height * e) });
+  lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+  return lienzo.toDataURL('image/jpeg', 0.75);
 }
 
 function botonFoto(texto, camara) {
+  const control = c;
   const input = h('input', {
     type: 'file', accept: 'image/*', capture: camara ? 'environment' : null, multiple: !camara, hidden: true,
     onchange: async e => {
       try {
         const nuevas = [];
         for (const f of e.target.files) nuevas.push(await reducir(f));
-        cambiar({ fotos: [...d.fotos, ...nuevas] });
+        await cambiarControl({ fotos: [...control.fotos, ...nuevas] }, true, control);
       } catch {
         aviso('No se pudo leer la foto.');
       }
@@ -128,83 +233,70 @@ function botonFoto(texto, camara) {
   return h('label', { class: 'boton' }, texto, input);
 }
 
-function formulario() {
-  const c = catalogo(d.negocio);
-  const refs = c[d.producto] || [];
-  const m = muestra(d.cajas, d.nivel);
-  const zonaMuestra = h('div', {}, textoMuestra());
-  const controladas = h('input', {
-    type: 'number', inputmode: 'numeric', min: 0, value: d.controladas, placeholder: m ? m.cajas : '',
-    oninput: e => cambiar({ controladas: e.target.value }, false)
-  });
+function cambiarCajas(cajas, nivel) {
+  const m = muestra(cajas, nivel);
+  if (!m) return pintar();
+  cambiarControl({ cajas: Math.floor(+cajas), nivel, muestra: m.cajas, letra: m.letra });
+}
 
+function pantallaControl() {
+  const r = resumen(c);
+  const total = numCasillas(c);
   return [
-    bloque('1. Referencia',
-      chips(Object.entries(NEGOCIOS), d.negocio, cambiarNegocio, 'tres'),
-      campo('Producto', h('select', { id: 'producto', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: c[e.target.value]?.length === 1 ? c[e.target.value][0] : '' }) },
-        h('option', { value: '' }, 'Elige…'), Object.keys(c).map(p => h('option', { value: p }, p)))),
-      campo('Referencia', h('select', { id: 'referencia', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
-        h('option', { value: '' }, 'Elige…'), refs.map(r => h('option', { value: r }, r)))),
-      h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, '+ Añadir una referencia que no está'),
+    h('section', {},
+      h('h2', {}, c.referencia),
+      h('p', { class: 'mut' }, `${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · lote ${c.lote || '—'}`),
       h('div', { class: 'dos' },
-        campo('Fecha', h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteDefecto(d.negocio, fecha) }); } })),
-        campo('Lote', h('input', { id: 'lote', value: d.lote, inputmode: 'numeric', oninput: e => cambiar({ lote: e.target.value, loteManual: true }, false) })))),
-
-    bloque('2. Muestreo',
-      campo('Cajas de hoy', h('input', {
-        id: 'cajas', type: 'number', inputmode: 'numeric', min: 1, value: d.cajas,
-        oninput: e => {
-          cambiar({ cajas: e.target.value }, false);
-          zonaMuestra.replaceChildren(textoMuestra());
-          controladas.placeholder = muestra(d.cajas, d.nivel)?.cajas ?? '';
-        }
-      })),
-      zonaMuestra,
-      h('div', { class: 'dos' },
-        campo('Nivel de inspección', h('select', { value: d.nivel, onchange: e => cambiar({ nivel: e.target.value }) },
-          h('option', { value: 'I' }, 'I (reducido)'), h('option', { value: 'II' }, 'II (general)'), h('option', { value: 'III' }, 'III (estricto)'))),
-        campo('Cajas controladas', controladas)),
-      campo('Nº de operario', h('select', { id: 'operario', value: d.operario, onchange: e => cambiar({ operario: e.target.value }, false) },
-        h('option', { value: '' }, 'Sin número'), Array.from({ length: OPERARIOS }, (_, i) => h('option', { value: String(i + 1) }, String(i + 1)))))),
-
-    bloque('3. Problemas', h('p', { class: 'mut' }, 'Toca el problema y pon las cajas afectadas.'), PROBLEMAS.map(problema)),
-
-    bloque('4. Fotos',
+        campo('Cajas de hoy', h('input', { id: 'cajas-control', type: 'number', inputmode: 'numeric', min: 1, value: c.cajas, onchange: e => cambiarCajas(e.target.value, c.nivel) })),
+        campo('Nivel', selectorNivel(c.nivel, nivel => cambiarCajas(c.cajas, nivel)))),
+      textoMuestra(c.cajas, c.nivel)),
+    h('section', {},
+      h('h2', {}, `Cajas: ${r.hechas} de ${total} controladas`),
+      h('p', { class: 'mut' }, `Rojo: pendiente · Verde: bien · Naranja: con incidencia (${r.conIncidencia})`),
+      casillas(),
+      h('button', { type: 'button', class: 'enlace', onclick: () => cambiarControl({ extra: (c.extra || 0) + 1 }) }, '+ Controlar una caja más')),
+    bloque('Fotos del control',
       h('div', { class: 'dos' }, botonFoto('📷 Hacer foto', true), botonFoto('🖼️ Galería', false)),
-      h('div', { class: 'fotos' }, d.fotos.map((f, i) => h('figure', {},
+      h('div', { class: 'fotos' }, c.fotos.map((f, i) => h('figure', {},
         h('img', { src: f, alt: 'Foto ' + (i + 1) }),
-        h('button', { type: 'button', 'aria-label': 'Quitar foto ' + (i + 1), onclick: () => cambiar({ fotos: d.fotos.filter((_, j) => j !== i) }) }, '✕'))))),
-
-    bloque('5. Acciones tomadas',
-      h('div', { class: 'chips' }, ACCIONES.map(a => h('button', { type: 'button', class: 'chip', onclick: () => cambiar({ acciones: d.acciones ? d.acciones.trimEnd() + '. ' + a : a }) }, a))),
-      h('textarea', { id: 'acciones', rows: 3, 'aria-label': 'Acciones tomadas', placeholder: 'Qué se ha hecho…', value: d.acciones, oninput: e => cambiar({ acciones: e.target.value }, false) })),
-
-    bloque('6. Dictamen', chips(DICTAMENES.map(x => [x, x]), d.dictamen, v => cambiar({ dictamen: v }), 'tres dictamen')),
-
-    h('button', { type: 'button', class: 'principal', id: 'guardar', onclick: guardar }, 'Guardar inspección'),
-    h('button', { type: 'button', class: 'enlace', onclick: () => { if (confirm('¿Borrar lo escrito y empezar de cero?')) cambiar(nueva(d.negocio)); } }, 'Vaciar formulario')
+        h('button', { type: 'button', 'aria-label': 'Quitar foto ' + (i + 1), onclick: () => { if (confirm('¿Quitar esta foto?')) cambiarControl({ fotos: c.fotos.filter((_, j) => j !== i) }); } }, '✕'))))),
+    bloque('Acciones tomadas',
+      h('div', { class: 'chips' }, ACCIONES.map(a => h('button', { type: 'button', class: 'chip', onclick: () => cambiarControl({ acciones: c.acciones ? c.acciones.trimEnd() + '. ' + a : a }) }, a))),
+      h('textarea', { id: 'acciones', rows: 3, 'aria-label': 'Acciones tomadas', placeholder: 'Qué se ha hecho…', value: c.acciones, oninput: e => cambiarControl({ acciones: e.target.value }, false) })),
+    bloque('Dictamen', chips(DICTAMENES.map(x => [x, x]), c.dictamen, v => cambiarControl({ dictamen: v }), 'tres dictamen')),
+    h('button', { type: 'button', class: 'principal', id: 'cerrar', onclick: cerrar }, 'Cerrar control'),
+    h('button', {
+      type: 'button', class: 'enlace peligro', onclick: async () => {
+        if (!confirm('¿Borrar este control con sus cajas y fotos? No se puede recuperar.')) return;
+        await db.borrar(c.id);
+        ir('curso');
+      }
+    }, 'Borrar control')
   ];
 }
 
-async function guardar() {
-  const m = muestra(d.cajas, d.nivel);
-  const falta = !d.referencia ? 'la referencia' : !m ? 'las cajas de hoy' : !d.dictamen ? 'el dictamen' : '';
-  if (falta) return aviso('Falta ' + falta + '.');
-  const { loteManual, ...datos } = d;
-  const x = {
-    ...datos, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), creada: new Date().toISOString(),
-    cajas: Math.floor(+d.cajas), muestra: m.cajas, letra: m.letra,
-    controladas: d.controladas === '' ? m.cajas : Math.floor(+d.controladas)
-  };
-  try {
-    await db.guardar(x);
-  } catch {
-    return aviso('No se pudo guardar: revisa el espacio libre del móvil.');
-  }
-  cambiar(nueva(d.negocio), false);
+async function cerrar() {
+  const r = resumen(c);
+  if (!r.hechas) return aviso('Todavía no hay ninguna caja controlada.');
+  if (!c.dictamen) return aviso('Falta el dictamen.');
+  const faltan = numCasillas(c) - r.hechas;
+  if (faltan > 0 && !confirm(`Quedan ${faltan} cajas sin controlar. ¿Cerrar el control de todas formas?`)) return;
+  await cambiarControl({ estado: 'cerrado', cerrada: new Date().toISOString(), problemas: r.problemas, controladas: r.hechas, subida: false }, false);
   ir('historial');
-  aviso('Inspección guardada.');
+  aviso('Control cerrado y guardado.');
   subir();
+}
+
+async function enCurso() {
+  const lista = (await db.todas()).filter(x => x.estado === 'abierto').sort((a, b) => b.creada.localeCompare(a.creada));
+  if (!lista.length) return [h('p', { class: 'mut' }, 'No hay controles abiertos.')];
+  return lista.map(x => {
+    const r = resumen(x);
+    return h('button', { type: 'button', class: 'tarjeta abierta', onclick: () => abrir(x) },
+      h('b', {}, x.referencia),
+      h('small', {}, `${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`),
+      h('span', {}, `${r.hechas} de ${numCasillas(x)} cajas · ${r.conIncidencia} con incidencia`));
+  });
 }
 
 // ---------- copia en la nube ----------
@@ -273,10 +365,12 @@ async function compartir(x, pdf) {
   descargar(pdf, nombre);
 }
 
+// una línea por caja controlada: así se puede filtrar en Excel por operario o por problema
 function exportarCSV(lista) {
-  const cab = ['Fecha', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Operario', 'Cajas día', 'Muestra', 'Controladas', ...PROBLEMAS, 'Acciones', 'Dictamen', 'Fotos'];
-  const filas = lista.map(x => [fechaES(x.fecha), NEGOCIOS[x.negocio], x.producto, x.referencia, x.lote, x.operario, x.cajas, x.muestra, x.controladas,
-    ...PROBLEMAS.map(p => x.problemas[p] ?? ''), x.acciones, x.dictamen, x.fotos.length]);
+  const cab = ['Fecha', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen'];
+  const filas = lista.flatMap(x => Object.entries(x.revisadas || {}).map(([n, r]) => [
+    fechaES(x.fecha), NEGOCIOS[x.negocio], x.producto, x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, r.operario, r.sinNumero ? 'Sí' : '',
+    ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, x.dictamen]));
   // las comillas evitan romper columnas; el apóstrofo, que Excel ejecute un texto como fórmula
   const celda = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   descargar(new Blob(['﻿' + [cab, ...filas].map(f => f.map(celda).join(';')).join('\r\n')], { type: 'text/csv' }), `inspecciones_${hoy()}.csv`);
@@ -286,7 +380,8 @@ function tarjeta(x) {
   // el PDF se prepara al abrir la ficha: compartir exige responder al toque sin esperas
   let pdf = null;
   const boton = h('button', { type: 'button', class: 'boton', disabled: true, onclick: () => compartir(x, pdf) }, 'Preparando PDF…');
-  const fallos = Object.entries(x.problemas).map(([p, n]) => `${p} (${n})`).join(', ');
+  const r = resumen(x);
+  const fallos = Object.entries(r.problemas).map(([p, n]) => `${p} (${n})`).join(', ');
   return h('details', {
     class: 'tarjeta',
     ontoggle: async e => {
@@ -302,11 +397,18 @@ function tarjeta(x) {
   },
     h('summary', {}, h('b', {}, x.referencia), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, x.dictamen),
       h('small', {}, `${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`)),
-    h('p', {}, `Cajas: ${x.cajas} · controladas ${x.controladas} de ${x.muestra} · operario ${x.operario || 'sin número'}`),
+    h('p', {}, `Cajas del día: ${x.cajas} · controladas ${r.hechas} de ${x.muestra} · con incidencia ${r.conIncidencia}`),
     h('p', {}, 'Problemas: ' + (fallos || 'ninguno')),
     h('p', {}, 'Acciones: ' + (x.acciones || '—')),
     h('div', { class: 'fotos' }, x.fotos.map((f, i) => h('img', { src: f, alt: 'Foto ' + (i + 1) }))),
     boton,
+    x.revisadas ? h('button', {
+      type: 'button', class: 'enlace', onclick: async () => {
+        const actual = (await db.todas()).find(y => y.id === x.id);
+        await db.guardar({ ...actual, estado: 'abierto', subida: false });
+        abrir({ ...actual, estado: 'abierto', subida: false });
+      }
+    }, 'Reabrir control') : '',
     h('button', {
       type: 'button', class: 'enlace peligro', onclick: async () => {
         const actual = (await db.todas()).find(y => y.id === x.id);
@@ -317,24 +419,33 @@ function tarjeta(x) {
 }
 
 async function historial() {
-  const lista = (await db.todas()).sort((a, b) => b.creada.localeCompare(a.creada));
+  const lista = (await db.todas()).filter(x => x.estado !== 'abierto').sort((a, b) => b.creada.localeCompare(a.creada));
   const panel = await panelNube();
-  if (!lista.length) return [panel, h('p', { class: 'mut' }, 'Todavía no hay inspecciones guardadas.')];
+  if (!lista.length) return [panel, h('p', { class: 'mut' }, 'Todavía no hay controles cerrados.')];
   return [panel, h('button', { type: 'button', class: 'boton', onclick: () => exportarCSV(lista) }, 'Exportar todo a Excel (CSV)'), ...lista.map(tarjeta)];
 }
 
 // ---------- navegación ----------
 
 async function pintar() {
-  const contenido = pantalla === 'form' ? formulario() : await historial();
+  const contenido = pantalla === 'control' ? pantallaControl() : pantalla === 'curso' ? await enCurso() : pantalla === 'historial' ? await historial() : formulario();
   const y = scrollY;
   vista.replaceChildren(...contenido.filter(Boolean));
   scrollTo(0, y);
+  const abiertos = (await db.todas()).filter(x => x.estado === 'abierto').length;
+  $('nav [data-p="curso"]').textContent = abiertos ? `En curso (${abiertos})` : 'En curso';
 }
 function ir(p) {
   pantalla = p;
-  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.p === p);
+  if (p !== 'control') { c = null; db.poner('actual', null); }
+  const pestana = p === 'control' ? 'curso' : p;
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.p === pestana);
   pintar().then(() => scrollTo(0, 0));
+}
+function abrir(control) {
+  c = control;
+  db.poner('actual', control.id); // si el móvil cierra la app al usar la cámara, se vuelve aquí
+  ir('control');
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => ir(b.dataset.p));
 
@@ -342,9 +453,13 @@ propias = (await db.leer('propias')) || {};
 const previo = await db.leer('borrador');
 if (previo) {
   // un borrador vacío de otro día empieza con la fecha y el lote de hoy
-  d = !previo.referencia && !previo.cajas && !previo.fotos.length ? nueva(previo.negocio) : previo;
+  d = !previo.referencia && !previo.cajas ? nuevoBorrador(previo.negocio) : previo;
 }
-pintar();
+const lista = await db.todas();
+const actual = await db.leer('actual');
+const seguir = lista.find(x => x.id === actual && x.estado === 'abierto');
+if (seguir) abrir(seguir);
+else ir(lista.some(x => x.estado === 'abierto') ? 'curso' : 'nuevo');
 navigator.storage?.persist?.(); // pide al móvil que no borre los datos
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 addEventListener('online', subir);
