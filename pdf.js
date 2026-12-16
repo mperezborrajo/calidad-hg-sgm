@@ -1,6 +1,7 @@
 // Informe en PDF sin librerías: se dibuja cada página en un canvas y se mete como imagen JPEG.
 import { NEGOCIOS, TIPOS, tipoDe } from './datos.js';
 import { resumen, operariosDe } from './reglas.js';
+import { t } from './i18n.js';
 
 const W = 1240, H = 1754, M = 70; // A4 a 150 ppp
 const imagen = src => new Promise((ok, ko) => {
@@ -26,9 +27,9 @@ async function paginas(x) {
     const ancho = 220;
     g.drawImage(sgm, W - M - ancho, 105 - ancho * sgm.height / sgm.width / 2, ancho, ancho * sgm.height / sgm.width);
     g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 38px sans-serif';
-    g.fillText('Inspección de calidad', W / 2, 105);
+    g.fillText(t('Inspección de calidad'), W / 2, 105);
     g.font = '28px sans-serif';
-    g.fillText(tipoDe(x) === 'envio' ? 'Control de envío' : 'Recepción de materia prima', W / 2, 150);
+    g.fillText(t(tipoDe(x) === 'envio' ? 'Control de envío' : 'Recepción de materia prima'), W / 2, 150);
     g.font = 'bold 38px sans-serif';
     g.textAlign = 'left';
     g.fillRect(M, 190, W - 2 * M, 3);
@@ -63,39 +64,39 @@ async function paginas(x) {
 
   nueva();
   texto(x.referencia, { negrita: true, tam: 40 });
-  texto(`Negocio: ${NEGOCIOS[x.negocio]}   ·   Producto: ${x.producto}`);
+  texto(`${t('Negocio: {x}', { x: NEGOCIOS[x.negocio] })}   ·   ${t('Producto: {x}', { x: t(x.producto) })}`);
   const r = resumen(x);
   const conOperario = tipoDe(x) === 'envio';
-  texto(`Fecha: ${fechaES(x.fecha)}   ·   ${conOperario ? 'Lote' : 'Lote del proveedor'}: ${x.lote || '—'}`);
-  texto(`Cajas del día: ${x.cajas}   ·   Muestra MIL-STD-105E: ${x.muestra} (nivel ${x.nivel}, letra ${x.letra})`);
-  texto(`Cajas controladas: ${r.hechas}   ·   Con incidencia: ${r.conIncidencia}${conOperario ? `   ·   Sin número: ${r.sinNumero}` : ''}`);
+  texto(`${t('Fecha: {x}', { x: fechaES(x.fecha) })}   ·   ${t(conOperario ? 'Lote' : 'Lote del proveedor')}: ${x.lote || '—'}`);
+  texto(`${t('Cajas del día: {cajas}', { cajas: x.cajas })}   ·   ${t('Muestra MIL-STD-105E: {muestra} (nivel {nivel}, letra {letra})', x)}`);
+  texto(`${t('Cajas controladas: {n}', { n: r.hechas })}   ·   ${t('Con incidencia: {n}', { n: r.conIncidencia })}${conOperario ? `   ·   ${t('Sin número: {n}', { n: r.sinNumero })}` : ''}`);
   y += 20;
-  texto('Problemas detectados', { negrita: true, tam: 32 });
+  texto(t('Problemas detectados'), { negrita: true, tam: 32 });
   const fallos = Object.entries(r.problemas);
-  if (!fallos.length) texto('Ninguno');
-  for (const [p, n] of fallos) texto(`•  ${p}: ${n} ${n === 1 ? 'caja' : 'cajas'}`);
+  if (!fallos.length) texto(t('Ninguno'));
+  for (const [p, n] of fallos) texto(`•  ${t(p)}: ${n} ${t(n === 1 ? 'caja' : 'cajas')}`);
   y += 20;
   const operarios = Object.entries(r.operarios).sort((a, b) => (+a[0] || 99) - (+b[0] || 99));
   if (operarios.length) {
-    if (conOperario) texto('Por operario', { negrita: true, tam: 32 });
+    if (conOperario) texto(t('Por operario'), { negrita: true, tam: 32 });
     if (conOperario) for (const [o, v] of operarios)
-      texto(`•  ${o === '?' ? 'No identificado' : 'Operario ' + o}: ${v.cajas} controladas, ${v.incidencias} con incidencia${v.sinNumero ? `, ${v.sinNumero} sin número` : ''}`);
+      texto(`•  ${o === '?' ? t('No identificado') : t('Operario {n}', { n: o })}: ${t('{n} controladas, {i} con incidencia', { n: v.cajas, i: v.incidencias })}${v.sinNumero ? t(', {n} sin número', { n: v.sinNumero }) : ''}`);
     y += 20;
-    texto('Detalle por caja', { negrita: true, tam: 32 });
+    texto(t('Detalle por caja'), { negrita: true, tam: 32 });
     for (const [n, caja] of Object.entries(x.revisadas))
-      texto(`Caja ${n}  ·  ${caja.hora}${conOperario ? `  ·  ${operariosDe(caja).length ? 'op ' + operariosDe(caja).join(', ') : 'operario ?'}${caja.sinNumero ? ' (venía sin número)' : ''}` : ''}  ·  ${caja.problemas.join(', ') || 'sin problemas'}`, { tam: 24 });
+      texto(`${t('Caja {n}', { n })}  ·  ${caja.hora}${conOperario ? `  ·  ${operariosDe(caja).length ? 'op ' + operariosDe(caja).join(', ') : t('operario ?')}${caja.sinNumero ? t(' (venía sin número)') : ''}` : ''}  ·  ${caja.problemas.map(p => t(p)).join(', ') || t('sin problemas')}`, { tam: 24 });
     y += 20;
   }
-  texto('Acciones tomadas', { negrita: true, tam: 32 });
+  texto(t('Acciones tomadas'), { negrita: true, tam: 32 });
   texto(x.acciones || '—');
   y += 20;
-  texto('Dictamen: ' + x.dictamen.toUpperCase(), { negrita: true, tam: 38, color: { 'Aceptado': '#2e7d32', 'Con reservas': '#b26a00', 'Rechazado': '#c62828' }[x.dictamen] });
+  texto(t('Dictamen: {x}', { x: t(x.dictamen).toUpperCase() }), { negrita: true, tam: 38, color: { 'Aceptado': '#2e7d32', 'Con reservas': '#b26a00', 'Rechazado': '#c62828' }[x.dictamen] });
 
   if (x.fotos.length) {
     y += 20;
     const lado = (W - 2 * M - 30) / 2;
     hueco(lado + 60);
-    texto('Fotos', { negrita: true, tam: 32 });
+    texto(t('Fotos'), { negrita: true, tam: 32 });
     for (let i = 0; i < x.fotos.length; i += 2) {
       hueco(lado);
       for (let j = 0; j < 2 && x.fotos[i + j]; j++) {

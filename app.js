@@ -1,6 +1,7 @@
 import { NEGOCIOS, CATALOGO, TIPOS, tipoDe, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS } from './datos.js';
 import { muestra, loteDefecto, completarLote,resumen, numCasillas, operariosDe } from './reglas.js';
 import * as db from './db.js';
+import { t, idioma, ponerIdioma } from './i18n.js';
 import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
 import { USUARIO } from './config.js';
@@ -32,7 +33,7 @@ let c = null;             // control abierto en pantalla
 let propias = {};         // referencias añadidas a mano: { negocio: { producto: [ref] } }
 let pantalla = 'nuevo';
 
-const sinEspacio = () => aviso('No se pudo guardar: revisa el espacio libre del móvil.');
+const sinEspacio = () => aviso(t('No se pudo guardar: revisa el espacio libre del móvil.'));
 const borrador = () => db.poner('borrador', d).catch(sinEspacio);
 function cambiar(cambios, repintar = true) {
   Object.assign(d, cambios);
@@ -84,9 +85,9 @@ function cambiarTipo(tipo) {
 }
 
 function anadirReferencia() {
-  const producto = (d.producto || prompt('Producto (p. ej. Pera):') || '').trim();
+  const producto = (d.producto || prompt(t('Producto (p. ej. Pera):')) || '').trim();
   if (!producto) return;
-  const ref = (prompt('Nombre de la referencia de ' + producto + ':') || '').trim().toUpperCase();
+  const ref = (prompt(t('Nombre de la referencia de {producto}:', { producto: t(producto) })) || '').trim().toUpperCase();
   if (!ref) return;
   const n = (propias[d.negocio] ||= {});
   (n[producto] ||= []).push(ref);
@@ -96,55 +97,55 @@ function anadirReferencia() {
 
 function textoMuestra(cajas, nivel) {
   const m = muestra(cajas, nivel);
-  if (!m) return h('p', { class: 'mut' }, 'Escribe las cajas de hoy para saber cuántas controlar.');
-  return h('p', { class: 'muestra' }, 'Controla ', h('b', {}, String(m.cajas)), m.cajas === 1 ? ' caja' : ' cajas',
-    h('small', {}, `MIL-STD-105E · nivel ${nivel} · letra ${m.letra}`));
+  if (!m) return h('p', { class: 'mut' }, t('Escribe las cajas de hoy para saber cuántas controlar.'));
+  return h('p', { class: 'muestra' }, t('Controla') + ' ', h('b', {}, String(m.cajas)), ' ' + t(m.cajas === 1 ? 'caja' : 'cajas'),
+    h('small', {}, 'MIL-STD-105E · ' + t('nivel {nivel} · letra {letra}', { nivel, letra: m.letra })));
 }
 
 const selectorNivel = (valor, alCambiar) =>
   h('select', { value: valor, onchange: e => alCambiar(e.target.value) },
-    h('option', { value: 'I' }, 'I (reducido)'), h('option', { value: 'II' }, 'II (general)'), h('option', { value: 'III' }, 'III (estricto)'));
+    h('option', { value: 'I' }, t('I (reducido)')), h('option', { value: 'II' }, t('II (general)')), h('option', { value: 'III' }, t('III (estricto)')));
 
 function formulario() {
   const cat = catalogo(d.negocio);
   const refs = cat[d.producto] || [];
   const zonaMuestra = h('div', {}, textoMuestra(d.cajas, d.nivel));
   return [
-    bloque('¿Qué vas a controlar?', chips(Object.entries(TIPOS), d.tipo, cambiarTipo, 'dos-tipos')),
-    bloque('1. Referencia',
+    bloque(t('¿Qué vas a controlar?'), chips(Object.entries(TIPOS).map(([v, n]) => [v, t(n)]), d.tipo, cambiarTipo, 'dos-tipos')),
+    bloque(t('1. Referencia'),
       chips(Object.entries(NEGOCIOS), d.negocio, cambiarNegocio, 'tres'),
-      campo('Producto', h('select', { id: 'producto', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
-        h('option', { value: '' }, 'Elige…'), Object.keys(cat).map(p => h('option', { value: p }, p)))),
-      campo('Referencia', h('select', { id: 'referencia', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
-        h('option', { value: '' }, 'Elige…'), refs.map(r => h('option', { value: r }, r)))),
-      h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, '+ Añadir una referencia que no está'),
+      campo(t('Producto'), h('select', { id: 'producto', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
+        h('option', { value: '' }, t('Elige…')), Object.keys(cat).map(p => h('option', { value: p }, t(p))))),
+      campo(t('Referencia'), h('select', { id: 'referencia', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
+        h('option', { value: '' }, t('Elige…')), refs.map(r => h('option', { value: r }, r)))),
+      h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, t('+ Añadir una referencia que no está')),
       h('div', { class: 'dos' },
-        campo('Fecha', h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteBorrador(d.tipo, d.negocio, fecha) }); } })),
-        campo(d.tipo === 'recepcion' ? 'Lote del proveedor' : 'Lote', h('input', {
+        campo(t('Fecha'), h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteBorrador(d.tipo, d.negocio, fecha) }); } })),
+        campo(t(d.tipo === 'recepcion' ? 'Lote del proveedor' : 'Lote'), h('input', {
           id: 'lote', value: d.lote, disabled: !d.tipo, inputmode: d.tipo === 'recepcion' ? 'text' : 'numeric',
-          placeholder: !d.tipo ? 'Elige envío o recepción' : d.tipo === 'envio' && d.negocio === 'SGMP' ? 'Número: 1109 → G1109/26' : '',
+          placeholder: !d.tipo ? t('Elige envío o recepción') : d.tipo === 'envio' && d.negocio === 'SGMP' ? t('Número: 1109 → G1109/26') : '',
           oninput: e => cambiar({ lote: e.target.value, loteManual: true }, false),
           onchange: e => { e.target.value = d.tipo === 'envio' ? completarLote(d.negocio, e.target.value, d.fecha) : e.target.value.trim(); cambiar({ lote: e.target.value }, false); }
         })))),
-    bloque('2. Muestreo',
-      campo('Cajas de hoy', h('input', {
+    bloque(t('2. Muestreo'),
+      campo(t('Cajas de hoy'), h('input', {
         id: 'cajas', type: 'number', inputmode: 'numeric', min: 1, value: d.cajas,
         oninput: e => { cambiar({ cajas: e.target.value }, false); zonaMuestra.replaceChildren(textoMuestra(d.cajas, d.nivel)); }
       })),
       zonaMuestra,
-      campo('Nivel de inspección', selectorNivel(d.nivel, nivel => cambiar({ nivel })))),
-    h('button', { type: 'button', class: 'principal', onclick: empezar }, 'Empezar control')
+      campo(t('Nivel de inspección'), selectorNivel(d.nivel, nivel => cambiar({ nivel })))),
+    h('button', { type: 'button', class: 'principal', onclick: empezar }, t('Empezar control'))
   ];
 }
 
 async function empezar() {
   const m = muestra(d.cajas, d.nivel);
-  const falta = !d.tipo ? 'elegir envío o recepción' : !d.referencia ? 'la referencia' : !m ? 'las cajas de hoy' : '';
-  if (falta) return aviso('Falta ' + falta + '.');
+  const falta = !d.tipo ? 'Falta elegir envío o recepción.' : !d.referencia ? 'Falta la referencia.' : !m ? 'Faltan las cajas de hoy.' : '';
+  if (falta) return aviso(t(falta));
   const lista = await db.todas();
   const igual = lista.find(x => x.estado === 'abierto' && tipoDe(x) === d.tipo && x.negocio === d.negocio && x.referencia === d.referencia && x.lote === d.lote && x.fecha === d.fecha);
   if (igual) {
-    aviso('Ese control ya estaba abierto.');
+    aviso(t('Ese control ya estaba abierto.'));
     return abrir(igual);
   }
   const { loteManual, ...datos } = d;
@@ -174,40 +175,40 @@ function abrirCaja(n) {
       h('button', { type: 'button', class: (marcado ? 'op on ' : 'op ') + clase, 'aria-pressed': String(marcado), onclick: () => { alPulsar(); pintarCaja(); } }, texto);
     const y = dlg.scrollTop;
     dlg.replaceChildren(
-      h('h2', {}, 'Caja ' + n),
+      h('h2', {}, t('Caja {n}', { n })),
       !conOperario ? '' : h('div', {},
-      boton(caja.sinNumero, caja.sinNumero ? '✔ La caja venía SIN número' : 'La caja venía SIN número', () => {
+      boton(caja.sinNumero, t(caja.sinNumero ? '✔ La caja venía SIN número' : 'La caja venía SIN número'), () => {
         caja.sinNumero = !caja.sinNumero;
         if (!caja.sinNumero && caja.operarios.length > 1) caja.operarios = []; // con numero solo puede ser uno
       }, 'ancho aviso-num'),
-      h('p', { class: 'rotulo' }, caja.sinNumero ? '¿Quién pudo olvidarse de ponerlo?' : 'Número de operario'),
-      caja.sinNumero && h('p', { class: 'mut' }, 'Puedes marcar varios. Si no lo sabes, déjalos sin marcar.'),
+      h('p', { class: 'rotulo' }, t(caja.sinNumero ? '¿Quién pudo olvidarse de ponerlo?' : 'Número de operario')),
+      caja.sinNumero && h('p', { class: 'mut' }, t('Puedes marcar varios. Si no lo sabes, déjalos sin marcar.')),
       h('div', { class: 'numeros' }, Array.from({ length: OPERARIOS }, (_, i) => String(i + 1)).map(o =>
         boton(caja.operarios.includes(o), o, () => {
           if (caja.operarios.includes(o)) caja.operarios = caja.operarios.filter(x => x !== o);
           else caja.operarios = caja.sinNumero ? [...caja.operarios, o].sort((a, b) => a - b) : [o];
         })))),
-      h('p', { class: 'rotulo' }, 'Problemas (puedes marcar varios)'),
-      h('div', { class: 'problemas' }, PROBLEMAS.map(p => boton(caja.problemas.includes(p), p,
+      h('p', { class: 'rotulo' }, t('Problemas (puedes marcar varios)')),
+      h('div', { class: 'problemas' }, PROBLEMAS.map(p => boton(caja.problemas.includes(p), t(p),
         () => (caja.problemas = caja.problemas.includes(p) ? caja.problemas.filter(x => x !== p) : [...caja.problemas, p]), 'mal'))),
       h('p', { class: 'error', role: 'alert' }, error),
       h('button', {
         type: 'button', class: 'principal', id: 'guardar-caja', onclick: async () => {
-          if (conOperario && !caja.operarios.length && !caja.sinNumero) return pintarCaja('Marca el número de operario, o que la caja venía sin número.');
+          if (conOperario && !caja.operarios.length && !caja.sinNumero) return pintarCaja(t('Marca el número de operario, o que la caja venía sin número.'));
           dlg.close();
           await cambiarControl({ revisadas: { ...control.revisadas, [n]: { ...caja, hora: previa?.hora || hora() } } }, true, control);
         }
-      }, caja.problemas.length ? `Guardar con ${caja.problemas.length} problema${caja.problemas.length > 1 ? 's' : ''}` : 'Guardar sin problemas'),
-      h('button', { type: 'button', class: 'enlace', onclick: () => dlg.close() }, 'Cancelar'),
+      }, t(!caja.problemas.length ? 'Guardar sin problemas' : caja.problemas.length === 1 ? 'Guardar con 1 problema' : 'Guardar con {n} problemas', { n: caja.problemas.length })),
+      h('button', { type: 'button', class: 'enlace', onclick: () => dlg.close() }, t('Cancelar')),
       previa ? h('button', {
         type: 'button', class: 'enlace peligro', onclick: async () => {
-          if (!confirm(`¿Volver a dejar la caja ${n} como pendiente?`)) return;
+          if (!confirm(t('¿Volver a dejar la caja {n} como pendiente?', { n }))) return;
           const revisadas = { ...control.revisadas };
           delete revisadas[n];
           dlg.close();
           await cambiarControl({ revisadas }, true, control);
         }
-      }, 'Dejar pendiente') : '');
+      }, t('Dejar pendiente')) : '');
     dlg.scrollTop = y;
   }
   pintarCaja();
@@ -231,7 +232,7 @@ function casillas() {
     const estado = !x ? 'pendiente' : incidencia ? 'incidencia' : 'bien';
     return h('button', {
       type: 'button', class: 'casilla ' + estado, 'data-n': n,
-      'aria-label': `Caja ${n}: ${!x ? 'pendiente' : incidencia ? 'con incidencia' : 'sin problemas'}`,
+      'aria-label': t(!x ? 'Caja {n}: pendiente' : incidencia ? 'Caja {n}: con incidencia' : 'Caja {n}: sin problemas', { n }),
       onclick: () => abrirCaja(n)
     },
       h('b', {}, (!x ? '' : incidencia ? '⚠ ' : '✔ ') + n),
@@ -258,7 +259,7 @@ function botonFoto(texto, camara) {
         for (const f of e.target.files) nuevas.push(await reducir(f));
         await cambiarControl({ fotos: [...control.fotos, ...nuevas] }, true, control);
       } catch {
-        aviso('No se pudo leer la foto.');
+        aviso(t('No se pudo leer la foto.'));
       }
     }
   });
@@ -277,57 +278,57 @@ function pantallaControl() {
   return [
     h('section', {},
       h('h2', {}, c.referencia),
-      h('p', { class: 'mut' }, `${TIPOS[tipoDe(c)]} · ${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · lote ${c.lote || '—'}`),
+      h('p', { class: 'mut' }, `${t(TIPOS[tipoDe(c)])} · ${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · ${t('lote {lote}', { lote: c.lote || '—' })}`),
       h('div', { class: 'dos' },
-        campo('Cajas de hoy', h('input', { id: 'cajas-control', type: 'number', inputmode: 'numeric', min: 1, value: c.cajas, onchange: e => cambiarCajas(e.target.value, c.nivel) })),
-        campo('Nivel', selectorNivel(c.nivel, nivel => cambiarCajas(c.cajas, nivel)))),
+        campo(t('Cajas de hoy'), h('input', { id: 'cajas-control', type: 'number', inputmode: 'numeric', min: 1, value: c.cajas, onchange: e => cambiarCajas(e.target.value, c.nivel) })),
+        campo(t('Nivel'), selectorNivel(c.nivel, nivel => cambiarCajas(c.cajas, nivel)))),
       textoMuestra(c.cajas, c.nivel)),
     h('section', {},
-      h('h2', {}, `Cajas: ${r.hechas} de ${total} controladas`),
-      h('p', { class: 'mut' }, `Rojo: pendiente · Verde: bien · Naranja: con incidencia (${r.conIncidencia})`),
+      h('h2', {}, t('Cajas: {hechas} de {total} controladas', { hechas: r.hechas, total })),
+      h('p', { class: 'mut' }, t('Rojo: pendiente · Verde: bien · Naranja: con incidencia ({n})', { n: r.conIncidencia })),
       casillas(),
-      h('button', { type: 'button', class: 'enlace', onclick: () => cambiarControl({ extra: (c.extra || 0) + 1 }) }, '+ Controlar una caja más')),
-    bloque('Fotos del control',
-      h('div', { class: 'dos' }, botonFoto('📷 Hacer foto', true), botonFoto('🖼️ Galería', false)),
+      h('button', { type: 'button', class: 'enlace', onclick: () => cambiarControl({ extra: (c.extra || 0) + 1 }) }, t('+ Controlar una caja más'))),
+    bloque(t('Fotos del control'),
+      h('div', { class: 'dos' }, botonFoto(t('📷 Hacer foto'), true), botonFoto(t('🖼️ Galería'), false)),
       h('div', { class: 'fotos' }, c.fotos.map((f, i) => h('figure', {},
-        h('img', { src: f, alt: 'Foto ' + (i + 1) }),
-        h('button', { type: 'button', 'aria-label': 'Quitar foto ' + (i + 1), onclick: () => { if (confirm('¿Quitar esta foto?')) cambiarControl({ fotos: c.fotos.filter((_, j) => j !== i) }); } }, '✕'))))),
-    bloque('Acciones tomadas',
-      h('div', { class: 'chips' }, ACCIONES.map(a => h('button', { type: 'button', class: 'chip', onclick: () => cambiarControl({ acciones: c.acciones ? c.acciones.trimEnd() + '. ' + a : a }) }, a))),
-      h('textarea', { id: 'acciones', rows: 3, 'aria-label': 'Acciones tomadas', placeholder: 'Qué se ha hecho…', value: c.acciones, oninput: e => cambiarControl({ acciones: e.target.value }, false) })),
-    bloque('Dictamen', chips(DICTAMENES.map(x => [x, x]), c.dictamen, v => cambiarControl({ dictamen: v }), 'tres dictamen')),
-    h('button', { type: 'button', class: 'principal', id: 'cerrar', onclick: cerrar }, 'Cerrar control'),
+        h('img', { src: f, alt: t('Foto {n}', { n: i + 1 }) }),
+        h('button', { type: 'button', 'aria-label': t('Quitar foto {n}', { n: i + 1 }), onclick: () => { if (confirm(t('¿Quitar esta foto?'))) cambiarControl({ fotos: c.fotos.filter((_, j) => j !== i) }); } }, '✕'))))),
+    bloque(t('Acciones tomadas'),
+      h('div', { class: 'chips' }, ACCIONES.map(a => h('button', { type: 'button', class: 'chip', onclick: () => cambiarControl({ acciones: c.acciones ? c.acciones.trimEnd() + '. ' + t(a) : t(a) }) }, t(a)))),
+      h('textarea', { id: 'acciones', rows: 3, 'aria-label': t('Acciones tomadas'), placeholder: t('Qué se ha hecho…'), value: c.acciones, oninput: e => cambiarControl({ acciones: e.target.value }, false) })),
+    bloque(t('Dictamen'), chips(DICTAMENES.map(x => [x, t(x)]), c.dictamen, v => cambiarControl({ dictamen: v }), 'tres dictamen')),
+    h('button', { type: 'button', class: 'principal', id: 'cerrar', onclick: cerrar }, t('Cerrar control')),
     h('button', {
       type: 'button', class: 'enlace peligro', onclick: async () => {
-        if (!confirm('¿Borrar este control con sus cajas y fotos? No se puede recuperar.')) return;
+        if (!confirm(t('¿Borrar este control con sus cajas y fotos? No se puede recuperar.'))) return;
         await db.borrar(c.id);
         ir('curso');
       }
-    }, 'Borrar control')
+    }, t('Borrar control'))
   ];
 }
 
 async function cerrar() {
   const r = resumen(c);
-  if (!r.hechas) return aviso('Todavía no hay ninguna caja controlada.');
-  if (!c.dictamen) return aviso('Falta el dictamen.');
+  if (!r.hechas) return aviso(t('Todavía no hay ninguna caja controlada.'));
+  if (!c.dictamen) return aviso(t('Falta el dictamen.'));
   const faltan = numCasillas(c) - r.hechas;
-  if (faltan > 0 && !confirm(`Quedan ${faltan} cajas sin controlar. ¿Cerrar el control de todas formas?`)) return;
+  if (faltan > 0 && !confirm(t('Quedan {n} cajas sin controlar. ¿Cerrar el control de todas formas?', { n: faltan }))) return;
   await cambiarControl({ estado: 'cerrado', cerrada: new Date().toISOString(), problemas: r.problemas, controladas: r.hechas, subida: false }, false);
   ir('historial');
-  aviso('Control cerrado y guardado.');
+  aviso(t('Control cerrado y guardado.'));
   subir();
 }
 
 async function enCurso() {
   const lista = (await db.todas()).filter(x => x.estado === 'abierto').sort((a, b) => b.creada.localeCompare(a.creada));
-  if (!lista.length) return [h('p', { class: 'mut' }, 'No hay controles abiertos.')];
+  if (!lista.length) return [h('p', { class: 'mut' }, t('No hay controles abiertos.'))];
   return lista.map(x => {
     const r = resumen(x);
     return h('button', { type: 'button', class: 'tarjeta abierta', onclick: () => abrir(x) },
       h('b', {}, x.referencia),
-      h('small', {}, `${TIPOS[tipoDe(x)]} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`),
-      h('span', {}, `${r.hechas} de ${numCasillas(x)} cajas · ${r.conIncidencia} con incidencia`));
+      h('small', {}, `${t(TIPOS[tipoDe(x)])} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · ${t('lote {lote}', { lote: x.lote || '—' })}`),
+      h('span', {}, t('{hechas} de {total} cajas · {n} con incidencia', { hechas: r.hechas, total: numCasillas(x), n: r.conIncidencia })));
   });
 }
 
@@ -337,8 +338,8 @@ let errorNube = '';
 
 async function textoNube() {
   const n = (await nube.pendientes()).length;
-  if (!n) return 'Todo subido a la nube.';
-  return `${n} sin subir${errorNube ? ': ' + errorNube : ''}.`;
+  if (!n) return t('Todo subido a la nube.');
+  return t('{n} sin subir', { n }) + (errorNube ? ': ' + t(errorNube) : '') + '.';
 }
 
 async function subir() {
@@ -352,12 +353,12 @@ async function subir() {
 async function panelNube() {
   if (!nube.activa()) return null;
   const s = await nube.sesion();
-  if (s) return bloque('Copia en la nube',
+  if (s) return bloque(t('Copia en la nube'),
     h('p', { class: 'mut' }, s.email === USUARIO.email ? USUARIO.nombre : s.email),
     h('p', { id: 'estado-nube' }, await textoNube()),
-    h('button', { type: 'button', class: 'boton', onclick: subir }, 'Subir ahora'),
-    h('button', { type: 'button', class: 'enlace', onclick: async () => { await nube.salir(); pintar(); } }, 'Cerrar sesión'));
-  return bloque('Copia en la nube',
+    h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')),
+    h('button', { type: 'button', class: 'enlace', onclick: async () => { await nube.salir(); pintar(); } }, t('Cerrar sesión')));
+  return bloque(t('Copia en la nube'),
     h('form', {
       onsubmit: async e => {
         e.preventDefault();
@@ -365,15 +366,15 @@ async function panelNube() {
         try {
           await nube.entrar(USUARIO.email, clave.value);
         } catch (err) {
-          return aviso(err.status ? 'No se pudo entrar: ' + err.message : 'Sin conexión.');
+          return aviso(err.status ? t('No se pudo entrar: ') + err.message : t('Sin conexión.'));
         }
         await pintar();
         subir();
       }
     },
-      campo('Usuario', h('input', { name: 'usuario', value: USUARIO.nombre, autocomplete: 'username', readonly: true })),
-      campo('Contraseña', h('input', { name: 'clave', type: 'password', autocomplete: 'current-password', required: true })),
-      h('button', { type: 'submit', class: 'boton' }, 'Entrar y subir')));
+      campo(t('Usuario'), h('input', { name: 'usuario', value: USUARIO.nombre, autocomplete: 'username', readonly: true })),
+      campo(t('Contraseña'), h('input', { name: 'clave', type: 'password', autocomplete: 'current-password', required: true })),
+      h('button', { type: 'submit', class: 'boton' }, t('Entrar y subir'))));
 }
 
 // ---------- historial ----------
@@ -389,7 +390,7 @@ async function compartir(x, pdf) {
   const archivo = new File([pdf], nombre, { type: 'application/pdf' });
   if (navigator.canShare?.({ files: [archivo] })) {
     try {
-      return await navigator.share({ files: [archivo], title: 'Inspección ' + x.referencia });
+      return await navigator.share({ files: [archivo], title: t('Inspección {referencia}', { referencia: x.referencia }) });
     } catch (e) {
       if (e.name === 'AbortError') return;
     }
@@ -399,10 +400,10 @@ async function compartir(x, pdf) {
 
 // una línea por caja controlada: así se puede filtrar en Excel por operario o por problema
 function exportarCSV(lista) {
-  const cab = ['Fecha', 'Tipo', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen'];
+  const cab = ['Fecha', 'Tipo', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen'].map(v => t(v));
   const filas = lista.flatMap(x => Object.entries(x.revisadas || {}).map(([n, r]) => [
-    fechaES(x.fecha), TIPOS[tipoDe(x)], NEGOCIOS[x.negocio], x.producto, x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? 'Sí' : '',
-    ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, x.dictamen]));
+    fechaES(x.fecha), t(TIPOS[tipoDe(x)]), NEGOCIOS[x.negocio], t(x.producto), x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? t('Sí') : '',
+    ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, t(x.dictamen)]));
   // las comillas evitan romper columnas; el apóstrofo, que Excel ejecute un texto como fórmula
   const celda = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   descargar(new Blob(['﻿' + [cab, ...filas].map(f => f.map(celda).join(';')).join('\r\n')], { type: 'text/csv' }), `inspecciones_${hoy()}.csv`);
@@ -411,28 +412,28 @@ function exportarCSV(lista) {
 function tarjeta(x) {
   // el PDF se prepara al abrir la ficha: compartir exige responder al toque sin esperas
   let pdf = null;
-  const boton = h('button', { type: 'button', class: 'boton', disabled: true, onclick: () => compartir(x, pdf) }, 'Preparando PDF…');
+  const boton = h('button', { type: 'button', class: 'boton', disabled: true, onclick: () => compartir(x, pdf) }, t('Preparando PDF…'));
   const r = resumen(x);
-  const fallos = Object.entries(r.problemas).map(([p, n]) => `${p} (${n})`).join(', ');
+  const fallos = Object.entries(r.problemas).map(([p, n]) => `${t(p)} (${n})`).join(', ');
   return h('details', {
     class: 'tarjeta',
     ontoggle: async e => {
       if (!e.target.open || pdf) return;
       try {
         pdf = await informePDF(x);
-        boton.textContent = 'Compartir PDF';
+        boton.textContent = t('Compartir PDF');
         boton.disabled = false;
       } catch {
-        boton.textContent = 'No se pudo crear el PDF';
+        boton.textContent = t('No se pudo crear el PDF');
       }
     }
   },
-    h('summary', {}, h('b', {}, x.referencia), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, x.dictamen),
-      h('small', {}, `${TIPOS[tipoDe(x)]} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`)),
-    h('p', {}, `Cajas del día: ${x.cajas} · controladas ${r.hechas} de ${x.muestra} · con incidencia ${r.conIncidencia}`),
-    h('p', {}, 'Problemas: ' + (fallos || 'ninguno')),
-    h('p', {}, 'Acciones: ' + (x.acciones || '—')),
-    h('div', { class: 'fotos' }, x.fotos.map((f, i) => h('img', { src: f, alt: 'Foto ' + (i + 1) }))),
+    h('summary', {}, h('b', {}, x.referencia), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, t(x.dictamen)),
+      h('small', {}, `${t(TIPOS[tipoDe(x)])} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · ${t('lote {lote}', { lote: x.lote || '—' })}`)),
+    h('p', {}, t('Cajas del día: {cajas} · controladas {hechas} de {muestra} · con incidencia {n}', { cajas: x.cajas, hechas: r.hechas, muestra: x.muestra, n: r.conIncidencia })),
+    h('p', {}, t('Problemas: ') + (fallos || t('ninguno'))),
+    h('p', {}, t('Acciones: ') + (x.acciones || '—')),
+    h('div', { class: 'fotos' }, x.fotos.map((f, i) => h('img', { src: f, alt: t('Foto {n}', { n: i + 1 }) }))),
     boton,
     x.revisadas ? h('button', {
       type: 'button', class: 'enlace', onclick: async () => {
@@ -440,22 +441,45 @@ function tarjeta(x) {
         await db.guardar({ ...actual, estado: 'abierto', subida: false });
         abrir({ ...actual, estado: 'abierto', subida: false });
       }
-    }, 'Reabrir control') : '',
+    }, t('Reabrir control')) : '',
     h('button', {
       type: 'button', class: 'enlace peligro', onclick: async () => {
         const actual = (await db.todas()).find(y => y.id === x.id);
         const pregunta = actual?.subida ? '¿Borrar del móvil? La copia de la nube se conserva.' : '¿Borrar esta inspección? No se puede recuperar.';
-        if (confirm(pregunta)) { await db.borrar(x.id); pintar(); }
+        if (confirm(t(pregunta))) { await db.borrar(x.id); pintar(); }
       }
-    }, 'Borrar inspección'));
+    }, t('Borrar inspección')));
 }
 
 async function historial() {
   const lista = (await db.todas()).filter(x => x.estado !== 'abierto').sort((a, b) => b.creada.localeCompare(a.creada));
   const panel = await panelNube();
-  if (!lista.length) return [panel, h('p', { class: 'mut' }, 'Todavía no hay controles cerrados.')];
-  return [panel, h('button', { type: 'button', class: 'boton', onclick: () => exportarCSV(lista) }, 'Exportar todo a Excel (CSV)'), ...lista.map(tarjeta)];
+  if (!lista.length) return [panel, h('p', { class: 'mut' }, t('Todavía no hay controles cerrados.'))];
+  return [panel, h('button', { type: 'button', class: 'boton', onclick: () => exportarCSV(lista) }, t('Exportar todo a Excel (CSV)')), ...lista.map(tarjeta)];
 }
+
+// ---------- idioma ----------
+
+// textos fijos de index.html y la bandera marcada
+function textosFijos() {
+  document.documentElement.lang = idioma;
+  $('h1').textContent = t('Inspección de calidad');
+  $('nav [data-p="nuevo"]').textContent = t('Nuevo');
+  $('nav [data-p="historial"]').textContent = t('Historial');
+  $('#caja').setAttribute('aria-label', t('Control de la caja'));
+  for (const b of document.querySelectorAll('#idiomas button')) {
+    b.classList.toggle('on', b.dataset.idioma === idioma);
+    b.setAttribute('aria-pressed', String(b.dataset.idioma === idioma));
+  }
+}
+
+for (const b of document.querySelectorAll('#idiomas button'))
+  b.addEventListener('click', () => {
+    ponerIdioma(b.dataset.idioma);
+    db.poner('idioma', idioma);
+    textosFijos();
+    pintar();
+  });
 
 // ---------- navegación ----------
 
@@ -465,7 +489,7 @@ async function pintar() {
   vista.replaceChildren(...contenido.filter(Boolean));
   scrollTo(0, y);
   const abiertos = (await db.todas()).filter(x => x.estado === 'abierto').length;
-  $('nav [data-p="curso"]').textContent = abiertos ? `En curso (${abiertos})` : 'En curso';
+  $('nav [data-p="curso"]').textContent = abiertos ? t('En curso ({n})', { n: abiertos }) : t('En curso');
 }
 function ir(p) {
   pantalla = p;
@@ -481,6 +505,8 @@ function abrir(control) {
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => ir(b.dataset.p));
 
+ponerIdioma(await db.leer('idioma'));
+textosFijos();
 propias = (await db.leer('propias')) || {};
 const previo = await db.leer('borrador');
 if (previo) {

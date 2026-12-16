@@ -5,6 +5,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:8px;pad
 header img{height:52px;width:auto}
 header img.sgm{height:auto;width:78px}
 h1{font-size:17px;margin:0;text-align:center}
+.titulo{display:flex;flex-direction:column;align-items:center;gap:2px}
+#idiomas{display:flex;gap:6px}
+#idiomas button{border:2px solid transparent;border-radius:6px;background:none;padding:3px 5px;min-height:30px;opacity:.45;line-height:0}
+#idiomas button.on{border-color:#4e8a2f;opacity:1}
+#idiomas svg{width:30px;height:20px;border-radius:2px}
 nav{position:sticky;top:0;z-index:2;display:flex;background:#fff;border-bottom:1px solid #d5dad2}
 nav button{flex:1;border:0;background:none;padding:12px;font:inherit;border-bottom:4px solid transparent}
 nav button.on{border-color:#4e8a2f;font-weight:700}
