@@ -50,7 +50,13 @@ export function semana(iso) {
   return Math.ceil(((d - inicio) / 86400000 + 1) / 7);
 }
 
-// HG: AAMMDD · SGM E: DD + semana + 00 · SGM P: sin formato definido
+// SGM P: el número cambia en cada carga; con «1109» o «g1109» escrito queda G1109/26 (año de la fecha)
+export function completarLote(negocio, texto, iso) {
+  const n = negocio === 'SGMP' && /^\s*g?\s*(\d+)\s*$/i.exec(texto);
+  return n ? `G${n[1]}/${iso.slice(2, 4)}` : texto.trim();
+}
+
+// HG: AAMMDD · SGM E: DD + semana + 00 · SGM P: G + número de carga / año (se escribe el número)
 export function loteDefecto(negocio, iso) {
   const [a, m, d] = iso.split('-');
   if (negocio === 'HG') return a.slice(2) + m + d;

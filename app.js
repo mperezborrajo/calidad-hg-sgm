@@ -1,5 +1,5 @@
 import { NEGOCIOS, CATALOGO, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS } from './datos.js';
-import { muestra, loteDefecto, resumen, numCasillas, operariosDe } from './reglas.js';
+import { muestra, loteDefecto, completarLote,resumen, numCasillas, operariosDe } from './reglas.js';
 import * as db from './db.js';
 import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
@@ -110,7 +110,11 @@ function formulario() {
       h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, '+ Añadir una referencia que no está'),
       h('div', { class: 'dos' },
         campo('Fecha', h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteDefecto(d.negocio, fecha) }); } })),
-        campo('Lote', h('input', { id: 'lote', value: d.lote, inputmode: 'numeric', oninput: e => cambiar({ lote: e.target.value, loteManual: true }, false) })))),
+        campo('Lote', h('input', {
+          id: 'lote', value: d.lote, inputmode: 'numeric', placeholder: d.negocio === 'SGMP' ? 'Número: 1109 → G1109/26' : '',
+          oninput: e => cambiar({ lote: e.target.value, loteManual: true }, false),
+          onchange: e => { e.target.value = completarLote(d.negocio, e.target.value, d.fecha); cambiar({ lote: e.target.value }, false); }
+        })))),
     bloque('2. Muestreo',
       campo('Cajas de hoy', h('input', {
         id: 'cajas', type: 'number', inputmode: 'numeric', min: 1, value: d.cajas,
