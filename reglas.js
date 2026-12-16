@@ -57,7 +57,8 @@ export function completarLote(negocio, texto, iso) {
 }
 
 // HG: AAMMDD · SGM E: DD + semana + 00 · SGM P: G + número de carga / año (se escribe el número)
-export function loteDefecto(negocio, iso) {
+export function loteDefecto(negocio, iso, tipo = 'envio') {
+  if (tipo !== 'envio') return ''; // en recepción se escribe el del proveedor
   const [a, m, d] = iso.split('-');
   if (negocio === 'HG') return a.slice(2) + m + d;
   if (negocio === 'SGME') return d + String(semana(iso)).padStart(2, '0') + '00';

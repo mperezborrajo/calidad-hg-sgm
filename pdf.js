@@ -1,5 +1,5 @@
 // Informe en PDF sin librerías: se dibuja cada página en un canvas y se mete como imagen JPEG.
-import { NEGOCIOS } from './datos.js';
+import { NEGOCIOS, TIPOS, tipoDe } from './datos.js';
 import { resumen, operariosDe } from './reglas.js';
 
 const W = 1240, H = 1754, M = 70; // A4 a 150 ppp
@@ -26,7 +26,10 @@ async function paginas(x) {
     const ancho = 220;
     g.drawImage(sgm, W - M - ancho, 105 - ancho * sgm.height / sgm.width / 2, ancho, ancho * sgm.height / sgm.width);
     g.fillStyle = '#111'; g.textAlign = 'center'; g.font = 'bold 38px sans-serif';
-    g.fillText('Inspección de calidad', W / 2, 115);
+    g.fillText('Inspección de calidad', W / 2, 105);
+    g.font = '28px sans-serif';
+    g.fillText(tipoDe(x) === 'envio' ? 'Control de envío' : 'Recepción de materia prima', W / 2, 150);
+    g.font = 'bold 38px sans-serif';
     g.textAlign = 'left';
     g.fillRect(M, 190, W - 2 * M, 3);
     y = 250;
@@ -62,9 +65,10 @@ async function paginas(x) {
   texto(x.referencia, { negrita: true, tam: 40 });
   texto(`Negocio: ${NEGOCIOS[x.negocio]}   ·   Producto: ${x.producto}`);
   const r = resumen(x);
-  texto(`Fecha: ${fechaES(x.fecha)}   ·   Lote: ${x.lote || '—'}`);
+  const conOperario = tipoDe(x) === 'envio';
+  texto(`Fecha: ${fechaES(x.fecha)}   ·   ${conOperario ? 'Lote' : 'Lote del proveedor'}: ${x.lote || '—'}`);
   texto(`Cajas del día: ${x.cajas}   ·   Muestra MIL-STD-105E: ${x.muestra} (nivel ${x.nivel}, letra ${x.letra})`);
-  texto(`Cajas controladas: ${r.hechas}   ·   Con incidencia: ${r.conIncidencia}   ·   Sin número: ${r.sinNumero}`);
+  texto(`Cajas controladas: ${r.hechas}   ·   Con incidencia: ${r.conIncidencia}${conOperario ? `   ·   Sin número: ${r.sinNumero}` : ''}`);
   y += 20;
   texto('Problemas detectados', { negrita: true, tam: 32 });
   const fallos = Object.entries(r.problemas);
@@ -73,13 +77,13 @@ async function paginas(x) {
   y += 20;
   const operarios = Object.entries(r.operarios).sort((a, b) => (+a[0] || 99) - (+b[0] || 99));
   if (operarios.length) {
-    texto('Por operario', { negrita: true, tam: 32 });
-    for (const [o, v] of operarios)
+    if (conOperario) texto('Por operario', { negrita: true, tam: 32 });
+    if (conOperario) for (const [o, v] of operarios)
       texto(`•  ${o === '?' ? 'No identificado' : 'Operario ' + o}: ${v.cajas} controladas, ${v.incidencias} con incidencia${v.sinNumero ? `, ${v.sinNumero} sin número` : ''}`);
     y += 20;
     texto('Detalle por caja', { negrita: true, tam: 32 });
     for (const [n, caja] of Object.entries(x.revisadas))
-      texto(`Caja ${n}  ·  ${caja.hora}  ·  ${operariosDe(caja).length ? 'op ' + operariosDe(caja).join(', ') : 'operario ?'}${caja.sinNumero ? ' (venía sin número)' : ''}  ·  ${caja.problemas.join(', ') || 'sin problemas'}`, { tam: 24 });
+      texto(`Caja ${n}  ·  ${caja.hora}${conOperario ? `  ·  ${operariosDe(caja).length ? 'op ' + operariosDe(caja).join(', ') : 'operario ?'}${caja.sinNumero ? ' (venía sin número)' : ''}` : ''}  ·  ${caja.problemas.join(', ') || 'sin problemas'}`, { tam: 24 });
     y += 20;
   }
   texto('Acciones tomadas', { negrita: true, tam: 32 });

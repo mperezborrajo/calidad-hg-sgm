@@ -1,4 +1,4 @@
-import { NEGOCIOS, CATALOGO, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS } from './datos.js';
+import { NEGOCIOS, CATALOGO, TIPOS, tipoDe, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS } from './datos.js';
 import { muestra, loteDefecto, completarLote,resumen, numCasillas, operariosDe } from './reglas.js';
 import * as db from './db.js';
 import { informePDF, fechaES } from './pdf.js';
@@ -24,7 +24,7 @@ function h(tag, props = {}, ...hijos) {
 const hoy = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD en hora local
 const hora = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const nuevoBorrador = (negocio = 'HG') => ({
-  negocio, producto: '', referencia: '', fecha: hoy(), lote: loteDefecto(negocio, hoy()), loteManual: false, cajas: '', nivel: 'II'
+  tipo: '', negocio, producto: '', referencia: '', fecha: hoy(), lote: '', loteManual: false, cajas: '', nivel: 'II'
 });
 
 let d = nuevoBorrador();  // datos del control que se va a empezar
@@ -71,7 +71,16 @@ const bloque = (titulo, ...hijos) => h('section', {}, h('h2', {}, titulo), hijos
 // ---------- nuevo control ----------
 
 function cambiarNegocio(negocio) {
-  cambiar({ negocio, producto: '', referencia: '', lote: loteDefecto(negocio, d.fecha), loteManual: false });
+  cambiar({ negocio, producto: '', referencia: '', lote: loteBorrador(d.tipo, negocio), loteManual: false });
+}
+
+// sin tipo elegido no hay lote: cada tipo usa uno distinto
+function loteBorrador(tipo, negocio = d.negocio, fecha = d.fecha) {
+  return tipo ? loteDefecto(negocio, fecha, tipo) : '';
+}
+
+function cambiarTipo(tipo) {
+  if (tipo !== d.tipo) cambiar({ tipo, lote: loteBorrador(tipo), loteManual: false });
 }
 
 function anadirReferencia() {
@@ -101,6 +110,7 @@ function formulario() {
   const refs = cat[d.producto] || [];
   const zonaMuestra = h('div', {}, textoMuestra(d.cajas, d.nivel));
   return [
+    bloque('¿Qué vas a controlar?', chips(Object.entries(TIPOS), d.tipo, cambiarTipo, 'dos-tipos')),
     bloque('1. Referencia',
       chips(Object.entries(NEGOCIOS), d.negocio, cambiarNegocio, 'tres'),
       campo('Producto', h('select', { id: 'producto', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
@@ -109,11 +119,12 @@ function formulario() {
         h('option', { value: '' }, 'Elige…'), refs.map(r => h('option', { value: r }, r)))),
       h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, '+ Añadir una referencia que no está'),
       h('div', { class: 'dos' },
-        campo('Fecha', h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteDefecto(d.negocio, fecha) }); } })),
-        campo('Lote', h('input', {
-          id: 'lote', value: d.lote, inputmode: 'numeric', placeholder: d.negocio === 'SGMP' ? 'Número: 1109 → G1109/26' : '',
+        campo('Fecha', h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteBorrador(d.tipo, d.negocio, fecha) }); } })),
+        campo(d.tipo === 'recepcion' ? 'Lote del proveedor' : 'Lote', h('input', {
+          id: 'lote', value: d.lote, disabled: !d.tipo, inputmode: d.tipo === 'recepcion' ? 'text' : 'numeric',
+          placeholder: !d.tipo ? 'Elige envío o recepción' : d.tipo === 'envio' && d.negocio === 'SGMP' ? 'Número: 1109 → G1109/26' : '',
           oninput: e => cambiar({ lote: e.target.value, loteManual: true }, false),
-          onchange: e => { e.target.value = completarLote(d.negocio, e.target.value, d.fecha); cambiar({ lote: e.target.value }, false); }
+          onchange: e => { e.target.value = d.tipo === 'envio' ? completarLote(d.negocio, e.target.value, d.fecha) : e.target.value.trim(); cambiar({ lote: e.target.value }, false); }
         })))),
     bloque('2. Muestreo',
       campo('Cajas de hoy', h('input', {
@@ -128,10 +139,10 @@ function formulario() {
 
 async function empezar() {
   const m = muestra(d.cajas, d.nivel);
-  const falta = !d.referencia ? 'la referencia' : !m ? 'las cajas de hoy' : '';
+  const falta = !d.tipo ? 'elegir envío o recepción' : !d.referencia ? 'la referencia' : !m ? 'las cajas de hoy' : '';
   if (falta) return aviso('Falta ' + falta + '.');
   const lista = await db.todas();
-  const igual = lista.find(x => x.estado === 'abierto' && x.negocio === d.negocio && x.referencia === d.referencia && x.lote === d.lote && x.fecha === d.fecha);
+  const igual = lista.find(x => x.estado === 'abierto' && tipoDe(x) === d.tipo && x.negocio === d.negocio && x.referencia === d.referencia && x.lote === d.lote && x.fecha === d.fecha);
   if (igual) {
     aviso('Ese control ya estaba abierto.');
     return abrir(igual);
@@ -151,6 +162,7 @@ async function empezar() {
 
 function abrirCaja(n) {
   const control = c;
+  const conOperario = tipoDe(control) === 'envio';
   const previa = control.revisadas[n];
   const caja = previa
     ? { sinNumero: previa.sinNumero, operarios: [...operariosDe(previa)], problemas: [...previa.problemas] }
@@ -163,6 +175,7 @@ function abrirCaja(n) {
     const y = dlg.scrollTop;
     dlg.replaceChildren(
       h('h2', {}, 'Caja ' + n),
+      !conOperario ? '' : h('div', {},
       boton(caja.sinNumero, caja.sinNumero ? '✔ La caja venía SIN número' : 'La caja venía SIN número', () => {
         caja.sinNumero = !caja.sinNumero;
         if (!caja.sinNumero && caja.operarios.length > 1) caja.operarios = []; // con numero solo puede ser uno
@@ -173,14 +186,14 @@ function abrirCaja(n) {
         boton(caja.operarios.includes(o), o, () => {
           if (caja.operarios.includes(o)) caja.operarios = caja.operarios.filter(x => x !== o);
           else caja.operarios = caja.sinNumero ? [...caja.operarios, o].sort((a, b) => a - b) : [o];
-        }))),
+        })))),
       h('p', { class: 'rotulo' }, 'Problemas (puedes marcar varios)'),
       h('div', { class: 'problemas' }, PROBLEMAS.map(p => boton(caja.problemas.includes(p), p,
         () => (caja.problemas = caja.problemas.includes(p) ? caja.problemas.filter(x => x !== p) : [...caja.problemas, p]), 'mal'))),
       h('p', { class: 'error', role: 'alert' }, error),
       h('button', {
         type: 'button', class: 'principal', id: 'guardar-caja', onclick: async () => {
-          if (!caja.operarios.length && !caja.sinNumero) return pintarCaja('Marca el número de operario, o que la caja venía sin número.');
+          if (conOperario && !caja.operarios.length && !caja.sinNumero) return pintarCaja('Marca el número de operario, o que la caja venía sin número.');
           dlg.close();
           await cambiarControl({ revisadas: { ...control.revisadas, [n]: { ...caja, hora: previa?.hora || hora() } } }, true, control);
         }
@@ -222,7 +235,7 @@ function casillas() {
       onclick: () => abrirCaja(n)
     },
       h('b', {}, (!x ? '' : incidencia ? '⚠ ' : '✔ ') + n),
-      x && h('small', {}, textoCasilla(x)));
+      x && tipoDe(c) === 'envio' && h('small', {}, textoCasilla(x)));
   }));
 }
 
@@ -264,7 +277,7 @@ function pantallaControl() {
   return [
     h('section', {},
       h('h2', {}, c.referencia),
-      h('p', { class: 'mut' }, `${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · lote ${c.lote || '—'}`),
+      h('p', { class: 'mut' }, `${TIPOS[tipoDe(c)]} · ${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · lote ${c.lote || '—'}`),
       h('div', { class: 'dos' },
         campo('Cajas de hoy', h('input', { id: 'cajas-control', type: 'number', inputmode: 'numeric', min: 1, value: c.cajas, onchange: e => cambiarCajas(e.target.value, c.nivel) })),
         campo('Nivel', selectorNivel(c.nivel, nivel => cambiarCajas(c.cajas, nivel)))),
@@ -313,7 +326,7 @@ async function enCurso() {
     const r = resumen(x);
     return h('button', { type: 'button', class: 'tarjeta abierta', onclick: () => abrir(x) },
       h('b', {}, x.referencia),
-      h('small', {}, `${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`),
+      h('small', {}, `${TIPOS[tipoDe(x)]} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`),
       h('span', {}, `${r.hechas} de ${numCasillas(x)} cajas · ${r.conIncidencia} con incidencia`));
   });
 }
@@ -386,9 +399,9 @@ async function compartir(x, pdf) {
 
 // una línea por caja controlada: así se puede filtrar en Excel por operario o por problema
 function exportarCSV(lista) {
-  const cab = ['Fecha', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen'];
+  const cab = ['Fecha', 'Tipo', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen'];
   const filas = lista.flatMap(x => Object.entries(x.revisadas || {}).map(([n, r]) => [
-    fechaES(x.fecha), NEGOCIOS[x.negocio], x.producto, x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? 'Sí' : '',
+    fechaES(x.fecha), TIPOS[tipoDe(x)], NEGOCIOS[x.negocio], x.producto, x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? 'Sí' : '',
     ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, x.dictamen]));
   // las comillas evitan romper columnas; el apóstrofo, que Excel ejecute un texto como fórmula
   const celda = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
@@ -415,7 +428,7 @@ function tarjeta(x) {
     }
   },
     h('summary', {}, h('b', {}, x.referencia), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, x.dictamen),
-      h('small', {}, `${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`)),
+      h('small', {}, `${TIPOS[tipoDe(x)]} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · lote ${x.lote || '—'}`)),
     h('p', {}, `Cajas del día: ${x.cajas} · controladas ${r.hechas} de ${x.muestra} · con incidencia ${r.conIncidencia}`),
     h('p', {}, 'Problemas: ' + (fallos || 'ninguno')),
     h('p', {}, 'Acciones: ' + (x.acciones || '—')),
@@ -472,7 +485,7 @@ propias = (await db.leer('propias')) || {};
 const previo = await db.leer('borrador');
 if (previo) {
   // un borrador vacío de otro día empieza con la fecha y el lote de hoy
-  d = !previo.referencia && !previo.cajas ? nuevoBorrador(previo.negocio) : previo;
+  d = !previo.referencia && !previo.cajas ? nuevoBorrador(previo.negocio) : { tipo: '', ...previo };
 }
 const lista = await db.todas();
 const actual = await db.leer('actual');

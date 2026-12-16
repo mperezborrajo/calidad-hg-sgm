@@ -38,6 +38,10 @@ export const CATALOGO = {
   }
 };
 
+// envío: lote nuestro y operario por caja · recepción de materia prima: lote del proveedor, sin operario
+export const TIPOS = { envio: 'Envío', recepcion: 'Recepción MP' };
+export const tipoDe = x => x.tipo || 'envio'; // los controles anteriores eran todos de envío
+
 export const PROBLEMAS = ['Podrido', 'Calibre', 'Peso', 'Golpeado', 'Deshidratado', 'Mal etiquetado', 'Defectos epidérmicos', 'Quemado'];
 export const ACCIONES = ['Reclasificado', 'Reetiquetado', 'Reenvasado', 'Cajas retiradas', 'Aviso al operario', 'Lote retenido'];
 export const DICTAMENES = ['Aceptado', 'Con reservas', 'Rechazado'];

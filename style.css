@@ -20,6 +20,7 @@ button:disabled{opacity:.6}
 .dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips.tres{display:grid;grid-template-columns:repeat(3,1fr)}
+.chips.dos-tipos{display:grid;grid-template-columns:repeat(2,1fr)}
 .chip{border:1px solid #b9c0b5;background:#fff;border-radius:10px;padding:8px 12px}
 .chip.on{background:#4e8a2f;border-color:#4e8a2f;color:#fff;font-weight:700}
 .dictamen .chip{padding:8px 4px}

@@ -55,7 +55,7 @@ async function subirUna(x, s) {
   const fila = Object.fromEntries(COLUMNAS.map(k => [k, x[k]]));
   await pedir('/rest/v1/inspecciones', {
     token: s.token, cabeceras: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-    cuerpo: JSON.stringify({ ...fila, revisadas: x.revisadas || {}, fotos })
+    cuerpo: JSON.stringify({ ...fila, tipo: x.tipo || 'envio', revisadas: x.revisadas || {}, fotos })
   });
 }
 
