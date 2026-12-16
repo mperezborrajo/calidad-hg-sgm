@@ -1,0 +1,34 @@
+// Negocios, productos y referencias.
+// Origen: Horticolas/app/public/negocios.js (Forecast HG y SGM) y los artículos de la app de stocks.
+// Para añadir o quitar referencias, editar estas listas y subir VERSION en sw.js.
+export const NEGOCIOS = { HG: 'HG', SGME: 'SGM E', SGMP: 'SGM P' };
+
+export const CATALOGO = {
+  HG: {
+    'Tomate': ['TOMATE AHORRO', 'TOMATE BARQUETA', 'TOMATE G', 'TOMATE G CASH', 'TOMATE GG', 'TOMATE GG CASH', 'TOMATE PERA', 'TOMATE RAMA', 'TOMATE RAMA 500GR', 'TOMATE ROSA'],
+    'Pimiento': ['PIMIENTO BICOLOR 1KG', 'PIMIENTO ROJO', 'PIMIENTO ROJO CASH', 'PIMIENTO ROJO MALLA 1KG', 'PIMIENTO TRICOLOR', 'PIMIENTO VERDE', 'PIMIENTO VERDE CASH'],
+    'Pepino': ['PEPINO'],
+    'Calabacín': ['CALABACIN'],
+    'Berenjena': ['BERENJENA'],
+    'Manzana': ['GOLDEN 1 MANTO', 'GOLDEN 2KG', 'GOLDEN 80+', 'GOLDEN CASH', 'REINETA 1 MANTO', 'REINETA BOLSA 1KG', 'ROYAL GALA 1 MANTO', 'ROYAL GALA BOLSA']
+  },
+  SGME: {
+    'Limón': ['LIMON GRANEL', 'LIMON MALLA'],
+    'Mandarina': ['MANDARINA ENCAJADA', 'MANDARINA HOJA'],
+    'Albaricoque': ['ALBARICOQUE'],
+    'Melocotón': ['MELOCOTON ROJO 1 MANTO'],
+    'Nectarina': ['NECTARINA AMARILLA 1 MANTO', 'NECTARINA BLANCA 1 MANTO'],
+    'Paraguayo': ['PARAGUAYO'],
+    'Manzana': ['AKANE', 'FUJI 1 MANTO', 'GRANNY SMITH 1 MANTO', 'JONAGORED', 'PINK LADY'],
+    'Pera': ['BLANQUILLA 1 MANTO', 'CONFERENCIA CASH', 'CONFERENCIA DOP', 'FORELLE', 'PERA BARLET', 'PERA CONF 1 MANTO', 'PERA CONF TARRINA', 'PERA ERCOLINI', 'PERA LIMONERA 1 MANTO', 'PERA LIMONERA TARRINA', 'PERA PASSACRASSANA'],
+    'Boniato': ['BONIATO'],
+    'Melón': ['MELON CANTALUP', 'MELON GALIA'],
+    'Uva': ['UVA BLANCA', 'UVA RED GLOBE']
+  },
+  SGMP: {} // sin referencias todavía: se pueden añadir a mano desde la app
+};
+
+export const PROBLEMAS = ['Podrido', 'Calibre', 'Peso', 'Golpeado', 'Deshidratado', 'Mal etiquetado', 'Defectos epidérmicos', 'Quemado'];
+export const ACCIONES = ['Reclasificado', 'Reetiquetado', 'Reenvasado', 'Cajas retiradas', 'Aviso al operario', 'Lote retenido'];
+export const DICTAMENES = ['Aceptado', 'Con reservas', 'Rechazado'];
+export const OPERARIOS = 30;

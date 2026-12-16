@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Calidad HG · SGM</title>
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icono-192.png">
+  <link rel="icon" href="icono-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <img src="logo_hg.png" alt="Hortícolas Galegas">
+    <h1>Inspección de calidad</h1>
+    <img src="logo_sgm.png" alt="SGM Fruit" class="sgm">
+  </header>
+  <nav>
+    <button type="button" data-p="form" class="on">Nueva</button>
+    <button type="button" data-p="historial">Historial</button>
+  </nav>
+  <main id="vista"></main>
+  <div id="aviso" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
