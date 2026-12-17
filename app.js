@@ -348,24 +348,45 @@ async function enCurso() {
 
 let errorNube = '';
 
-async function textoNube() {
-  const n = (await nube.pendientes()).length;
-  if (!n) return t('Todo subido a la nube.');
-  return t('{n} sin subir', { n }) + (errorNube ? ': ' + t(errorNube) : '') + '.';
+const marcaSubida = subida => t(subida ? '✔ Subido a la nube' : '⏳ Pendiente de subir');
+
+// pestaña, línea de estado y marca de cada control. Se cambia solo el texto: repintar cerraría las fichas abiertas
+async function pintarNube() {
+  if (!nube.activa()) return;
+  const pendientes = await nube.pendientes();
+  const n = pendientes.length;
+  const pestana = $('nav [data-p="historial"]');
+  pestana.textContent = t('Historial') + (n ? ` ⏳${n}` : '');
+  pestana.classList.toggle('pendiente', n > 0);
+  const estado = $('#estado-nube');
+  if (estado) {
+    // los de otra persona los sube ella: la nube no deja hacerlo por otro
+    const otros = [...new Set(pendientes.map(x => x.inspector).filter(q => q && (!usuario || nube.correoDe(q) !== nube.correoDe(usuario))))];
+    estado.className = n ? 'nube no' : 'nube si';
+    estado.replaceChildren(...[
+      h('b', {}, !n ? t('✔ Todo subido a la nube.') : n === 1 ? t('⏳ 1 control pendiente de subir') : t('⏳ {n} controles pendientes de subir', { n })),
+      n && errorNube ? h('small', {}, t(errorNube)) : null,
+      otros.length ? h('small', {}, t('Se suben cuando entre: {quien}', { quien: otros.join(', ') })) : null
+    ].filter(Boolean));
+  }
+  const faltan = new Set(pendientes.map(x => x.id));
+  for (const e of document.querySelectorAll('[data-subida]')) {
+    const subida = !faltan.has(e.dataset.subida);
+    e.textContent = marcaSubida(subida);
+    e.className = subida ? 'marca si' : 'marca no';
+  }
 }
 
 async function subir() {
   if (!nube.activa()) return;
   errorNube = await nube.sincronizar();
-  // solo se cambia la línea de estado: repintar cerraría la ficha abierta
-  const estado = $('#estado-nube');
-  if (estado) estado.textContent = await textoNube();
+  await pintarNube();
 }
 
 async function panelNube() {
   if (!nube.activa()) return null;
   return bloque(t('Copia en la nube'),
-    h('p', { id: 'estado-nube' }, await textoNube()),
+    h('div', { id: 'estado-nube' }),
     h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')));
 }
 
@@ -473,7 +494,8 @@ function tarjeta(x) {
     }
   },
     h('summary', {}, h('b', {}, titulo(x)), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, t(x.dictamen)),
-      h('small', {}, `${t(TIPOS[tipoDe(x)])} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · ${t('lote {lote}', { lote: x.lote || '—' })}`)),
+      h('small', {}, `${t(TIPOS[tipoDe(x)])} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · ${t('lote {lote}', { lote: x.lote || '—' })}`),
+      nube.activa() ? h('span', { 'data-subida': x.id }) : null),
     h('p', {}, t('Cajas del día: {cajas} · controladas {hechas} de {muestra} · con incidencia {n}', { cajas: x.cajas, hechas: r.hechas, muestra: x.muestra, n: r.conIncidencia })),
     x.inspector ? h('p', {}, '👤 ' + x.inspector) : '',
     h('p', {}, t('Problemas: ') + (fallos || t('ninguno'))),
@@ -511,6 +533,7 @@ function textosFijos() {
   $('h1').textContent = t('Inspección de calidad');
   $('nav [data-p="nuevo"]').textContent = t('Nuevo');
   $('nav [data-p="historial"]').textContent = t('Historial');
+  pintarNube();
   $('#caja').setAttribute('aria-label', t('Control de la caja'));
   const yo = $('#usuario');
   yo.textContent = usuario ? '👤 ' + usuario : '';
@@ -538,6 +561,7 @@ async function pintar() {
   scrollTo(0, y);
   const abiertos = (await db.todas()).filter(x => x.estado === 'abierto').length;
   $('nav [data-p="curso"]').textContent = abiertos ? t('En curso ({n})', { n: abiertos }) : t('En curso');
+  await pintarNube();
 }
 function ir(p) {
   pantalla = p;

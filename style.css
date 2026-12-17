@@ -12,6 +12,14 @@ select.falta,input.falta{border:2px solid #c62828;background:#fdecec}
 select.sin{border:2px dashed #b26a00;background:#fff6e5}
 .sin-elegir{margin:8px 0 0;color:#c62828;font-weight:700}
 h2.sin-ref{color:#b26a00}
+.marca{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:10px;font-size:13px;font-weight:700}
+.marca.si{background:#e3f1dc;color:#2e6b1d}
+.marca.no{background:#fdecc8;color:#8a5200}
+.nube{padding:8px 10px;border-radius:8px;margin-bottom:8px}
+.nube small{display:block}
+.nube.si{background:#e3f1dc;color:#2e6b1d}
+.nube.no{background:#fdecc8;color:#8a5200}
+nav button.pendiente{color:#8a5200}
 #usuario{min-height:30px;padding:2px 8px;margin:0;width:auto}
 #idiomas button{border:2px solid transparent;border-radius:6px;background:none;padding:3px 5px;min-height:30px;opacity:.45;line-height:0}
 #idiomas button.on{border-color:#4e8a2f;opacity:1}
