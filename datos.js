@@ -1,43 +1,18 @@
-// Negocios, productos y referencias.
-// Origen: Horticolas/app/public/negocios.js (Forecast HG y SGM) y los artículos de la app de stocks.
-// Para añadir o quitar referencias, editar estas listas y subir VERSION en sw.js.
-export const NEGOCIOS = { HG: 'HG', SGME: 'SGM E', SGMP: 'SGM P' };
+// Negocios, familias y referencias: salen de la LISTA MAESTRA (Datos/catalogo.json), copiada aquí en catalogo-datos.js.
+// Para añadir, quitar o renombrar una referencia NO se edita este archivo: se cambia la lista maestra y se ejecuta
+// `node Datos/publicar.js` (ver Datos/LEEME.txt). Después, subir VERSION en sw.js.
+import { MAESTRO } from './catalogo-datos.js';
 
-export const CATALOGO = {
-  HG: {
-    'Tomate': ['TOMATE AHORRO', 'TOMATE BARQUETA', 'TOMATE G', 'TOMATE G CASH', 'TOMATE GG', 'TOMATE GG CASH', 'TOMATE PERA', 'TOMATE RAMA', 'TOMATE RAMA 500GR', 'TOMATE ROSA'],
-    'Pimiento': ['PIMIENTO BICOLOR 1KG', 'PIMIENTO ROJO', 'PIMIENTO ROJO CASH', 'PIMIENTO ROJO MALLA 1KG', 'PIMIENTO TRICOLOR', 'PIMIENTO VERDE', 'PIMIENTO VERDE CASH'],
-    'Pepino': ['PEPINO'],
-    'Calabacín': ['CALABACIN'],
-    'Berenjena': ['BERENJENA'],
-    'Manzana': ['GOLDEN 1 MANTO', 'GOLDEN 2KG', 'GOLDEN 80+', 'GOLDEN CASH', 'REINETA 1 MANTO', 'REINETA BOLSA 1KG', 'ROYAL GALA 1 MANTO', 'ROYAL GALA BOLSA']
-  },
-  SGME: {
-    'Limón': ['LIMON GRANEL', 'LIMON MALLA'],
-    'Mandarina': ['MANDARINA ENCAJADA', 'MANDARINA HOJA'],
-    'Albaricoque': ['ALBARICOQUE'],
-    'Melocotón': ['MELOCOTON ROJO 1 MANTO'],
-    'Nectarina': ['NECTARINA AMARILLA 1 MANTO', 'NECTARINA BLANCA 1 MANTO'],
-    'Paraguayo': ['PARAGUAYO'],
-    'Manzana': ['AKANE', 'FUJI 1 MANTO', 'GRANNY SMITH 1 MANTO', 'JONAGORED', 'PINK LADY'],
-    'Pera': ['BLANQUILLA 1 MANTO', 'CONFERENCIA CASH', 'CONFERENCIA DOP', 'FORELLE', 'PERA BARLET', 'PERA CONF 1 MANTO', 'PERA CONF TARRINA', 'PERA ERCOLINI', 'PERA LIMONERA 1 MANTO', 'PERA LIMONERA TARRINA', 'PERA PASSACRASSANA'],
-    'Boniato': ['BONIATO'],
-    'Melón': ['MELON CANTALUP', 'MELON GALIA'],
-    'Uva': ['UVA BLANCA', 'UVA RED GLOBE']
-  },
-  // Tarifa semanal SGM Portugal a Vegalsa (S51, 12-18/12/2026) y pedidos de entrega Vego.
-  SGMP: {
-    'Pera': ['PERA ROCHA 1 MANTO', 'PERA ROCHA TARRINA 1KG', 'PERA MORETTINI 1 MANTO'],
-    'Naranja': ['NARANJA GRANEL', 'NARANJA POSTRE BOLSA 2KG', 'NARANJA ZUMO BOLSA 2KG', 'NARANJA ZUMO BOLSA 3KG', 'NARANJA ZUMO BOLSA 5KG', 'NARANJA COLOCADA CASH', 'NARANJA HOSTELERIA CASH'],
-    'Repollo': ['REPOLLO CORAZON GRANEL', 'REPOLLO RIZO GRANEL'],
-    'Brócoli': ['BROCOLI GRANEL'],
-    'Lechuga': ['LECHUGA LISA FLOWPACK', 'LECHUGA RIZA FLOWPACK', 'LECHUGA LISA MORADA FLOWPACK'],
-    'Cebolleta': ['CEBOLLETA MANOJO FLOWPACK'],
-    'Puerro': ['PUERRO FLOWPACK', 'PUERRO EXTRA BANDEJA 500G'],
-    'Calabaza': ['CALABAZA CACAHUETE GRANEL']
-  }
-};
+export const NEGOCIOS = MAESTRO.negocios;
 
+// { HG: { 'Tomate': ['TOMATE G', ...], ... }, SGME: {...}, SGMP: {...} }: solo referencias activas y no ocultas en esta app
+export const CATALOGO = Object.fromEntries(Object.keys(MAESTRO.negocios).map(n => {
+  const porFamilia = {};
+  for (const r of MAESTRO.referencias)
+    if (r.activo && r.negocios.includes(n) && !(r.ocultoEn || []).includes('calidad')) (porFamilia[r.familia] = porFamilia[r.familia] || []).push(r.ref);
+  const ordenadas = MAESTRO.familias.filter(f => porFamilia[f]).map(f => [f, porFamilia[f].sort((a, b) => a.localeCompare(b, 'es'))]);
+  return [n, Object.fromEntries(ordenadas)];
+}));
 // envío: lote nuestro y operario por caja · recepción de materia prima: lote del proveedor, sin operario
 export const TIPOS = { envio: 'Envío', recepcion: 'Recepción MP' };
 export const tipoDe = x => x.tipo || 'envio'; // los controles anteriores eran todos de envío
