@@ -1,14 +1,13 @@
 // Panel de estadísticas: lo que los compañeros han subido a la nube.
 // Primera propuesta. Con ?demo se ve con datos de ejemplo, sin entrar en la nube.
-import { t, ponerIdioma, idioma } from './i18n.js';
+import { t, idioma } from './i18n.js';
 import { NEGOCIOS, TIPOS, tipoDe, PROBLEMAS } from './datos.js';
 import { operariosDe } from './reglas.js';
-import * as db from './db.js';
 import * as nube from './nube.js';
 
 const $ = s => document.querySelector(s);
-const vista = $('#vista');
-const demo = new URLSearchParams(location.search).has('demo');
+let vista;
+let demo = false; // datos de ejemplo, para ver el aspecto sin datos reales
 
 function h(tag, props = {}, ...hijos) {
   const e = document.createElement(tag);
@@ -32,11 +31,6 @@ let filas = [];
 let filtro = { dias: 30, negocio: '', tipo: '', inspector: '' };
 
 // ---------- datos ----------
-
-async function cargar() {
-  if (demo) return ejemplo();
-  return nube.leerTodo();
-}
 
 // datos inventados, siempre los mismos, para ver el aspecto del panel
 function ejemplo() {
@@ -218,19 +212,22 @@ function selector(etiqueta, valor, opciones, alCambiar) {
     h('select', { value: valor, onchange: e => alCambiar(e.target.value) }, opciones.map(([v, n]) => h('option', { value: v }, n))));
 }
 
-function pintar() {
+function pintar(recargar) {
   const lista = filtradas();
   const a = analizar(lista);
   const inspectores = [...new Set(filas.map(x => x.inspector).filter(Boolean))].sort();
   const rechazados = lista.filter(x => x.dictamen === 'Rechazado').length;
   vista.replaceChildren(...[
     demo ? h('p', { class: 'aviso-demo' }, t('DATOS DE EJEMPLO: no son controles reales.')) : null,
-    h('a', { class: 'volver', href: './' }, '← ' + t('Volver a la app')),
+    h('div', { class: 'barra' },
+      h('button', { type: 'button', class: 'boton', onclick: recargar }, '↻ ' + t('Actualizar')),
+      h('button', { type: 'button', class: 'enlace', onclick: () => { demo = !demo; filas = demo ? ejemplo() : real; filtro.inspector = ''; pintar(recargar); } }, t(demo ? 'Salir del ejemplo' : 'Ver con datos de ejemplo'))),
+    !filas.length ? h('p', { class: 'vacio' }, t('Todavía no hay controles subidos a la nube.')) : null,
     h('section', {}, h('div', { class: 'filtros' },
-      selector(t('Periodo'), filtro.dias, [[7, t('Últimos 7 días')], [30, t('Últimos 30 días')], [90, t('Últimos 90 días')], [0, t('Todo')]], v => { filtro.dias = +v; pintar(); }),
-      selector(t('Negocio'), filtro.negocio, [['', t('Todos')], ...Object.entries(NEGOCIOS)], v => { filtro.negocio = v; pintar(); }),
-      selector(t('Tipo'), filtro.tipo, [['', t('Todos')], ...Object.entries(TIPOS).map(([k, n]) => [k, t(n)])], v => { filtro.tipo = v; pintar(); }),
-      selector(t('Inspector'), filtro.inspector, [['', t('Todos')], ...inspectores.map(n => [n, n])], v => { filtro.inspector = v; pintar(); }))),
+      selector(t('Periodo'), filtro.dias, [[7, t('Últimos 7 días')], [30, t('Últimos 30 días')], [90, t('Últimos 90 días')], [0, t('Todo')]], v => { filtro.dias = +v; pintar(recargar); }),
+      selector(t('Negocio'), filtro.negocio, [['', t('Todos')], ...Object.entries(NEGOCIOS)], v => { filtro.negocio = v; pintar(recargar); }),
+      selector(t('Tipo'), filtro.tipo, [['', t('Todos')], ...Object.entries(TIPOS).map(([k, n]) => [k, t(n)])], v => { filtro.tipo = v; pintar(recargar); }),
+      selector(t('Inspector'), filtro.inspector, [['', t('Todos')], ...inspectores.map(n => [n, n])], v => { filtro.inspector = v; pintar(recargar); }))),
     h('div', { class: 'tarjetas' },
       tarjeta(t('Controles'), fmt(lista.length), t('{n} rechazados', { n: rechazados })),
       tarjeta(t('Cajas controladas'), fmt(a.cajas.length)),
@@ -253,33 +250,38 @@ function mostrar(e) {
   tip.style.left = Math.max(4, Math.min(innerWidth - tip.offsetWidth - 4, x + 12)) + 'px';
   tip.style.top = Math.max(4, y - tip.offsetHeight - 10) + 'px';
 }
-vista.addEventListener('pointerover', mostrar);
-vista.addEventListener('pointermove', mostrar);
-vista.addEventListener('pointerleave', () => (tip.hidden = true));
-vista.addEventListener('focusin', mostrar);
-vista.addEventListener('focusout', () => (tip.hidden = true));
-
-// ---------- arranque ----------
-
-function textosFijos() {
-  document.documentElement.lang = idioma;
-  $('h1').textContent = t('Panel de calidad');
-  for (const b of document.querySelectorAll('#idiomas button')) {
-    b.classList.toggle('on', b.dataset.idioma === idioma);
-    b.setAttribute('aria-pressed', String(b.dataset.idioma === idioma));
-  }
+let escuchando = false;
+function escuchar() {
+  if (escuchando) return;
+  escuchando = true;
+  vista.addEventListener('pointerover', mostrar);
+  vista.addEventListener('pointermove', mostrar);
+  vista.addEventListener('pointerleave', () => (tip.hidden = true));
+  vista.addEventListener('focusin', mostrar);
+  vista.addEventListener('focusout', () => (tip.hidden = true));
 }
-for (const b of document.querySelectorAll('#idiomas button'))
-  b.addEventListener('click', () => { ponerIdioma(b.dataset.idioma); db.poner('idioma', idioma); textosFijos(); if (filas.length || demo) pintar(); });
 
-ponerIdioma(await db.leer('idioma'));
-textosFijos();
-vista.replaceChildren(h('p', { class: 'vacio' }, t('Cargando…')));
-try {
-  filas = await cargar();
-  pintar();
-} catch (e) {
-  vista.replaceChildren(h('section', {}, h('h2', {}, t('No se pudo cargar')),
-    h('p', {}, e.sinUsuario ? t('Primero elige quién eres en la app.') : e.status ? e.message : t('Sin conexión.')),
-    h('a', { class: 'volver', href: './' }, '← ' + t('Volver a la app'))));
+// ---------- entrada desde la app ----------
+
+let real = null; // lo que hay en la nube, ya descargado
+
+// sigue(): la app dice si el panel todavía está en pantalla cuando llegan los datos
+export async function montarPanel(contenedor, sigue = () => true, recargar = false) {
+  vista = contenedor;
+  escuchar();
+  tip.hidden = true;
+  if (!demo && (recargar || !real)) {
+    vista.replaceChildren(h('p', { class: 'vacio' }, t('Cargando…')));
+    try {
+      real = await nube.leerTodo();
+    } catch (e) {
+      if (!sigue()) return;
+      return vista.replaceChildren(h('section', {}, h('h2', {}, t('No se pudo cargar')),
+        h('p', {}, e.sinUsuario ? t('Primero elige quién eres en la app.') : e.status ? e.message : t('Sin conexión.')),
+        h('button', { type: 'button', class: 'boton', onclick: () => montarPanel(contenedor, sigue, true) }, t('Actualizar'))));
+    }
+  }
+  if (!sigue()) return;
+  filas = demo ? ejemplo() : real;
+  pintar(() => montarPanel(contenedor, sigue, true));
 }

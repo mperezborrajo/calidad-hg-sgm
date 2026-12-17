@@ -5,6 +5,7 @@ import { t, idioma, ponerIdioma } from './i18n.js';
 import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
 import { USUARIOS } from './config.js';
+import { montarPanel } from './panel.js';
 
 const $ = s => document.querySelector(s);
 const vista = $('#vista');
@@ -387,8 +388,7 @@ async function panelNube() {
   if (!nube.activa()) return null;
   return bloque(t('Copia en la nube'),
     h('div', { id: 'estado-nube' }),
-    h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')),
-    h('a', { class: 'enlace', href: 'panel.html' }, '📊 ' + t('Panel de estadísticas')));
+    h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')));
 }
 
 // ---------- quién usa el móvil ----------
@@ -533,7 +533,7 @@ function textosFijos() {
   document.documentElement.lang = idioma;
   $('h1').textContent = t('Inspección de calidad');
   $('nav [data-p="nuevo"]').textContent = t('Nuevo');
-  $('nav [data-p="historial"]').textContent = t('Historial');
+  $('nav [data-p="panel"]').textContent = t('Panel');
   pintarNube();
   $('#caja').setAttribute('aria-label', t('Control de la caja'));
   const yo = $('#usuario');
@@ -556,6 +556,15 @@ for (const b of document.querySelectorAll('#idiomas button'))
 // ---------- navegación ----------
 
 async function pintar() {
+  vista.classList.toggle('ancho', pantalla === 'panel');
+  if (pantalla === 'panel') {
+    const y = scrollY;
+    await montarPanel(vista, () => pantalla === 'panel');
+    scrollTo(0, y);
+    const abiertos = (await db.todas()).filter(x => x.estado === 'abierto').length;
+    $('nav [data-p="curso"]').textContent = abiertos ? t('En curso ({n})', { n: abiertos }) : t('En curso');
+    return pintarNube();
+  }
   const contenido = pantalla === 'quien' ? pantallaQuien() : pantalla === 'control' ? pantallaControl() : pantalla === 'curso' ? await enCurso() : pantalla === 'historial' ? await historial() : formulario();
   const y = scrollY;
   vista.replaceChildren(...contenido.filter(Boolean));

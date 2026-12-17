@@ -80,6 +80,8 @@ const PT = {
   '{n} rechazados': '{n} rejeitados', 'Cajas sin número': 'Caixas sem número', 'solo envíos': 'só expedições',
   'DATOS DE EJEMPLO: no son controles reales.': 'DADOS DE EXEMPLO: não são controlos reais.', 'Cargando…': 'A carregar…',
   'No se pudo cargar': 'Não foi possível carregar', 'Primero elige quién eres en la app.': 'Primeiro escolha quem é na aplicação.',
+  'Panel': 'Painel', 'Actualizar': 'Atualizar', 'Ver con datos de ejemplo': 'Ver com dados de exemplo', 'Salir del ejemplo': 'Sair do exemplo',
+  'Todavía no hay controles subidos a la nube.': 'Ainda não há controlos enviados para a nuvem.',
   '¿Quién eres?': 'Quem é você?', 'Cambiar de usuario': 'Mudar de utilizador', '+ Nuevo usuario': '+ Novo utilizador',
   'Nombre': 'Nome', 'Crear usuario': 'Criar utilizador', 'Entrar': 'Entrar', 'Seguir sin subir a la nube': 'Continuar sem enviar para a nuvem',
   'Escribe tu nombre.': 'Escreva o seu nome.', 'ese usuario ya existe': 'esse utilizador já existe',
