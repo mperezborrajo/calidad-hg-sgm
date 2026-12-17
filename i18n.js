@@ -14,6 +14,9 @@ const PT = {
   '1. Referencia': '1. Referência', 'Producto': 'Produto', 'Referencia': 'Referência', 'Elige…': 'Escolha…',
   '+ Añadir una referencia que no está': '+ Adicionar uma referência em falta',
   'Producto (p. ej. Pera):': 'Produto (p. ex. Pera):',
+  'Esa referencia ya existe.': 'Essa referência já existe.', 'Nuevas referencias creadas ({n})': 'Novas referências criadas ({n})',
+  'Pendientes de ajustar en la lista maestra y en costes. Cuando estén dadas de alta, desaparecen solas.': 'Por ajustar na lista mestra e nos custos. Quando estiverem registadas, desaparecem sozinhas.',
+  'Ya ajustada': 'Já ajustada', 'Copiar la lista': 'Copiar a lista', 'Lista copiada.': 'Lista copiada.',
   'Nombre de la referencia de {producto}:': 'Nome da referência de {producto}:',
   'Fecha': 'Data', 'Lote': 'Lote', 'lote {lote}': 'lote {lote}', 'Lote del proveedor': 'Lote do fornecedor',
   'Elige envío o recepción': 'Escolha expedição ou receção', 'Número: 1109 → G1109/26': 'Número: 1109 → G1109/26',
@@ -129,7 +132,7 @@ const PT = {
   'Pimiento': 'Pimento', 'Calabacín': 'Curgete', 'Berenjena': 'Beringela', 'Manzana': 'Maçã', 'Limón': 'Limão', 'Mandarina': 'Tangerina',
   'Albaricoque': 'Alperce', 'Melocotón': 'Pêssego', 'Paraguayo': 'Pêssego paraguaio', 'Boniato': 'Batata-doce', 'Melón': 'Melão',
   'Naranja': 'Laranja', 'Repollo': 'Repolho', 'Brócoli': 'Brócolos', 'Lechuga': 'Alface', 'Cebolleta': 'Cebolinha',
-  'Puerro': 'Alho-francês', 'Calabaza': 'Abóbora'
+  'Puerro': 'Alho-francês', 'Calabaza': 'Abóbora', 'Judía': 'Feijão-verde'
 };
 
 // t('Caja {n}', { n: 3 }) · un texto sin traducción sale tal cual
