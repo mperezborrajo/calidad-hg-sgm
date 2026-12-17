@@ -59,6 +59,7 @@ const PT = {
   'Copia en la nube': 'Cópia na nuvem', 'Todo subido a la nube.': 'Tudo enviado para a nuvem.', '{n} sin subir': '{n} por enviar',
   'Sin conexión': 'Sem ligação', 'Sin conexión.': 'Sem ligação.', 'No se pudo entrar: ': 'Não foi possível entrar: ',
   'Subir ahora': 'Enviar agora', 'Cerrar sesión': 'Terminar sessão', 'Usuario': 'Utilizador', 'Contraseña': 'Palavra-passe', 'Entrar y subir': 'Entrar e enviar',
+  'usuario o contraseña incorrectos': 'utilizador ou palavra-passe incorretos',
 
   'Inspección {referencia}': 'Inspeção {referencia}',
   'Preparando PDF…': 'A preparar PDF…', 'Compartir PDF': 'Partilhar PDF', 'No se pudo crear el PDF': 'Não foi possível criar o PDF',

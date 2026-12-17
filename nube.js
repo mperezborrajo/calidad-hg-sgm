@@ -1,5 +1,5 @@
 // Copia de las inspecciones en Supabase. El móvil manda: se guarda primero aquí y se sube cuando hay conexión.
-import { SUPABASE_URL, SUPABASE_CLAVE } from './config.js';
+import { SUPABASE_URL, SUPABASE_CLAVE, USUARIO } from './config.js';
 import * as db from './db.js';
 
 export const config = { url: SUPABASE_URL, clave: SUPABASE_CLAVE };
@@ -30,7 +30,14 @@ async function pedirSesion(tipo, datos) {
   return s;
 }
 
-export const entrar = (email, password) => pedirSesion('password', { email, password });
+// nombre de persona -> correo interno de Supabase, sin acentos ni mayúsculas
+export function correoDe(nombre) {
+  const limpio = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
+  if (nombre.includes('@')) return nombre.trim().toLowerCase();
+  return limpio(nombre) === limpio(USUARIO.nombre) ? USUARIO.email : limpio(nombre) + '@example.com';
+}
+
+export const entrar = (nombre, password) => pedirSesion('password', { email: correoDe(nombre), password });
 
 async function sesionViva() {
   const s = await sesion();

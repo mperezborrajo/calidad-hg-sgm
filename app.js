@@ -354,25 +354,29 @@ async function panelNube() {
   if (!nube.activa()) return null;
   const s = await nube.sesion();
   if (s) return bloque(t('Copia en la nube'),
-    h('p', { class: 'mut' }, s.email === USUARIO.email ? USUARIO.nombre : s.email),
+    h('p', { class: 'mut' }, (await db.leer('usuario')) || (s.email === USUARIO.email ? USUARIO.nombre : s.email)),
     h('p', { id: 'estado-nube' }, await textoNube()),
     h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')),
     h('button', { type: 'button', class: 'enlace', onclick: async () => { await nube.salir(); pintar(); } }, t('Cerrar sesión')));
+  const ultimo = await db.leer('usuario');
   return bloque(t('Copia en la nube'),
     h('form', {
       onsubmit: async e => {
         e.preventDefault();
-        const { clave } = e.target.elements;
+        const { usuario, clave } = e.target.elements;
+        const nombre = usuario.value.trim();
         try {
-          await nube.entrar(USUARIO.email, clave.value);
+          await nube.entrar(nombre, clave.value);
         } catch (err) {
-          return aviso(err.status ? t('No se pudo entrar: ') + err.message : t('Sin conexión.'));
+          if (!err.status) return aviso(t('Sin conexión.'));
+          return aviso(t('No se pudo entrar: ') + (err.message === 'Invalid login credentials' ? t('usuario o contraseña incorrectos') : err.message));
         }
+        await db.poner('usuario', nombre);
         await pintar();
         subir();
       }
     },
-      campo(t('Usuario'), h('input', { name: 'usuario', value: USUARIO.nombre, autocomplete: 'username', readonly: true })),
+      campo(t('Usuario'), h('input', { name: 'usuario', value: ultimo || USUARIO.nombre, autocomplete: 'username', required: true })),
       campo(t('Contraseña'), h('input', { name: 'clave', type: 'password', autocomplete: 'current-password', required: true })),
       h('button', { type: 'submit', class: 'boton' }, t('Entrar y subir'))));
 }
