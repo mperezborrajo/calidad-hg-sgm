@@ -28,7 +28,7 @@ const fechaCorta = f => f.slice(8, 10) + '/' + f.slice(5, 7);
 const titulo = x => x.referencia || `${t(x.producto)} · ${t('sin referencia')}`;
 
 let filas = [];
-let filtro = { periodo: 'hoy', negocio: '', tipo: '', inspector: '' };
+let filtro = { operario: '', periodo: 'hoy', negocio: '', tipo: '', inspector: '' };
 
 // ---------- datos ----------
 
@@ -80,11 +80,14 @@ function filtradas(sinPeriodo = false) {
     && (!filtro.tipo || tipoDe(x) === filtro.tipo) && (!filtro.inspector || x.inspector === filtro.inspector));
 }
 
+// con filtro de operario solo cuentan las cajas donde aparece ese número
+const delOperario = r => !filtro.operario || operariosDe(r).map(String).includes(filtro.operario);
+
 function analizar(lista) {
   const cajas = [];
   for (const x of lista)
     for (const r of Object.values(x.revisadas || {}))
-      cajas.push({ x, problemas: r.problemas || [], sinNumero: !!r.sinNumero, operarios: operariosDe(r) });
+      if (delOperario(r)) cajas.push({ x, problemas: r.problemas || [], sinNumero: !!r.sinNumero, operarios: operariosDe(r) });
   return { cajas, conProblema: cajas.filter(c => c.problemas.length).length, sinNumero: cajas.filter(c => c.sinNumero).length };
 }
 
@@ -266,8 +269,9 @@ function selector(etiqueta, valor, opciones, alCambiar) {
 }
 
 function pintar(recargar) {
-  const lista = filtradas();
+  const lista = filtradas().filter(x => !filtro.operario || Object.values(x.revisadas || {}).some(delOperario));
   const a = analizar(lista);
+  const operarios = [...new Set(filas.flatMap(x => Object.values(x.revisadas || {}).flatMap(r => operariosDe(r).map(String))))].sort((p, q) => p - q);
   const inspectores = [...new Set(filas.map(x => x.inspector).filter(Boolean))].sort();
   const rechazados = lista.filter(x => x.dictamen === 'Rechazado').length;
   const envio = a.cajas.filter(c => tipoDe(c.x) === 'envio'), sin = envio.filter(c => c.sinNumero), conOp = sin.filter(c => c.operarios.length).length;
@@ -281,7 +285,8 @@ function pintar(recargar) {
       selector(t('Periodo'), filtro.periodo, [['hoy', t('Hoy')], ['ayer', t('Ayer')], ['7', t('Últimos 7 días')], ['30', t('Últimos 30 días')], ['90', t('Últimos 90 días')], ['0', t('Todo')]], v => { filtro.periodo = v; pintar(recargar); }),
       selector(t('Negocio'), filtro.negocio, [['', t('Todos')], ...Object.entries(NEGOCIOS)], v => { filtro.negocio = v; pintar(recargar); }),
       selector(t('Tipo'), filtro.tipo, [['', t('Todos')], ...Object.entries(TIPOS).map(([k, n]) => [k, t(n)])], v => { filtro.tipo = v; pintar(recargar); }),
-      selector(t('Inspector'), filtro.inspector, [['', t('Todos')], ...inspectores.map(n => [n, n])], v => { filtro.inspector = v; pintar(recargar); }))),
+      selector(t('Inspector'), filtro.inspector, [['', t('Todos')], ...inspectores.map(n => [n, n])], v => { filtro.inspector = v; pintar(recargar); }),
+      selector(t('Nº de operario'), filtro.operario, [['', t('Todos')], ...operarios.map(n => [n, n])], v => { filtro.operario = v; pintar(recargar); }))),
     h('div', { class: 'tarjetas' },
       tarjeta(t('Controles'), fmt(lista.length), t('{n} rechazados', { n: rechazados })),
       tarjeta(t('Cajas controladas'), fmt(a.cajas.length)),

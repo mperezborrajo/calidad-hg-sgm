@@ -87,6 +87,7 @@ const PT = {
   '{n} cajas de envío controladas': '{n} caixas de expedição controladas', 'Pareto de operarios (cajas sin número)': 'Pareto de operadores (caixas sem número)',
   '{n} cajas sin número': '{n} caixas sem número', 'acumulado': 'acumulado', '% acumulado': '% acumulado',
   'Barras: cajas sin número asociadas a cada operario. Línea: % acumulado.': 'Barras: caixas sem número associadas a cada operador. Linha: % acumulado.',
+  'Nº de operario': 'N.º de operador',
   '¿Quién eres?': 'Quem é você?', 'Cambiar de usuario': 'Mudar de utilizador', '+ Nuevo usuario': '+ Novo utilizador',
   'Nombre': 'Nome', 'Crear usuario': 'Criar utilizador', 'Entrar': 'Entrar', 'Seguir sin subir a la nube': 'Continuar sem enviar para a nuvem',
   'Escribe tu nombre.': 'Escreva o seu nome.', 'ese usuario ya existe': 'esse utilizador já existe',
