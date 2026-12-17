@@ -4,7 +4,7 @@ import * as db from './db.js';
 import { t, idioma, ponerIdioma } from './i18n.js';
 import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
-import { USUARIO } from './config.js';
+import { USUARIOS } from './config.js';
 
 const $ = s => document.querySelector(s);
 const vista = $('#vista');
@@ -32,6 +32,9 @@ let d = nuevoBorrador();  // datos del control que se va a empezar
 let c = null;             // control abierto en pantalla
 let propias = {};         // referencias añadidas a mano: { negocio: { producto: [ref] } }
 let pantalla = 'nuevo';
+let usuario = null;       // quién usa este móvil
+let creados = [];         // usuarios añadidos en este móvil
+let nuevoUsuario = false; // formulario de usuario nuevo abierto
 
 const sinEspacio = () => aviso(t('No se pudo guardar: revisa el espacio libre del móvil.'));
 const borrador = () => db.poner('borrador', d).catch(sinEspacio);
@@ -150,7 +153,7 @@ async function empezar() {
   }
   const { loteManual, ...datos } = d;
   const nuevo = {
-    ...datos, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), creada: new Date().toISOString(), estado: 'abierto',
+    ...datos, inspector: usuario, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), creada: new Date().toISOString(), estado: 'abierto',
     cajas: Math.floor(+d.cajas), muestra: m.cajas, letra: m.letra, extra: 0, revisadas: {}, fotos: [], acciones: '', dictamen: ''
   };
   try { await db.guardar(nuevo); } catch { return sinEspacio(); }
@@ -278,6 +281,7 @@ function pantallaControl() {
   return [
     h('section', {},
       h('h2', {}, c.referencia),
+      c.inspector ? h('p', { class: 'mut' }, '👤 ' + c.inspector) : null,
       h('p', { class: 'mut' }, `${t(TIPOS[tipoDe(c)])} · ${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · ${t('lote {lote}', { lote: c.lote || '—' })}`),
       h('div', { class: 'dos' },
         campo(t('Cajas de hoy'), h('input', { id: 'cajas-control', type: 'number', inputmode: 'numeric', min: 1, value: c.cajas, onchange: e => cambiarCajas(e.target.value, c.nivel) })),
@@ -352,33 +356,61 @@ async function subir() {
 
 async function panelNube() {
   if (!nube.activa()) return null;
-  const s = await nube.sesion();
-  if (s) return bloque(t('Copia en la nube'),
-    h('p', { class: 'mut' }, (await db.leer('usuario')) || (s.email === USUARIO.email ? USUARIO.nombre : s.email)),
-    h('p', { id: 'estado-nube' }, await textoNube()),
-    h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')),
-    h('button', { type: 'button', class: 'enlace', onclick: async () => { await nube.salir(); pintar(); } }, t('Cerrar sesión')));
-  const ultimo = await db.leer('usuario');
   return bloque(t('Copia en la nube'),
-    h('form', {
-      onsubmit: async e => {
-        e.preventDefault();
-        const { usuario, clave } = e.target.elements;
-        const nombre = usuario.value.trim();
-        try {
-          await nube.entrar(nombre, clave.value);
-        } catch (err) {
-          if (!err.status) return aviso(t('Sin conexión.'));
-          return aviso(t('No se pudo entrar: ') + (err.message === 'Invalid login credentials' ? t('usuario o contraseña incorrectos') : err.message));
-        }
-        await db.poner('usuario', nombre);
-        await pintar();
-        subir();
-      }
-    },
-      campo(t('Usuario'), h('input', { name: 'usuario', value: ultimo || USUARIO.nombre, autocomplete: 'username', required: true })),
-      campo(t('Contraseña'), h('input', { name: 'clave', type: 'password', autocomplete: 'current-password', required: true })),
-      h('button', { type: 'submit', class: 'boton' }, t('Entrar y subir'))));
+    h('p', { id: 'estado-nube' }, await textoNube()),
+    h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')));
+}
+
+// ---------- quién usa el móvil ----------
+
+async function ponerUsuario(nombre) {
+  // una sesión de otra persona no vale para este usuario
+  const s = await nube.sesion();
+  if (s && s.email !== nube.correoDe(nombre)) await nube.salir();
+  usuario = nombre;
+  errorNube = '';
+  await db.poner('usuario', nombre);
+  if (![...USUARIOS, ...creados].includes(nombre)) {
+    creados = [...creados, nombre];
+    await db.poner('usuarios', creados);
+  }
+  nuevoUsuario = false;
+  textosFijos();
+  ir('nuevo');
+  // entra ya en la nube para que luego solo haya que enviar; sin conexión se hará al subir
+  if (nube.activa() && !await nube.sesion()) nube.conectar(nombre).catch(() => {});
+  subir();
+}
+
+async function cerrarSesion() {
+  await nube.salir();
+  usuario = null;
+  await db.poner('usuario', null);
+  nuevoUsuario = false;
+  textosFijos();
+  ir('quien');
+}
+
+function crearUsuario(e) {
+  e.preventDefault();
+  const nombre = e.target.elements.nombre.value.trim();
+  if (nube.correoDe(nombre) === '@example.com') return aviso(t('Escribe tu nombre.'));
+  // «angel» y «Angel» son la misma persona
+  ponerUsuario([...USUARIOS, ...creados].find(n => nube.correoDe(n) === nube.correoDe(nombre)) || nombre);
+}
+
+function pantallaQuien() {
+  return [
+    usuario ? bloque('👤 ' + usuario, h('button', { type: 'button', class: 'boton', onclick: cerrarSesion }, t('Cerrar sesión'))) : null,
+    bloque(t(usuario ? 'Cambiar de usuario' : '¿Quién eres?'),
+      chips([...USUARIOS, ...creados].map(n => [n, n]), usuario, ponerUsuario, 'tres'),
+      h('button', { type: 'button', class: 'enlace', onclick: () => { nuevoUsuario = true; pintar(); } }, t('+ Nuevo usuario'))),
+    nuevoUsuario ? h('section', {},
+      h('form', { onsubmit: crearUsuario },
+        campo(t('Nombre'), h('input', { name: 'nombre', required: true, autocomplete: 'off' })),
+        h('button', { type: 'submit', class: 'principal' }, t('Crear usuario')))) : null,
+    usuario ? h('button', { type: 'button', class: 'enlace', onclick: () => ir('nuevo') }, t('Cancelar')) : null
+  ];
 }
 
 // ---------- historial ----------
@@ -404,10 +436,10 @@ async function compartir(x, pdf) {
 
 // una línea por caja controlada: así se puede filtrar en Excel por operario o por problema
 function exportarCSV(lista) {
-  const cab = ['Fecha', 'Tipo', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen'].map(v => t(v));
+  const cab = ['Fecha', 'Tipo', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen', 'Inspector'].map(v => t(v));
   const filas = lista.flatMap(x => Object.entries(x.revisadas || {}).map(([n, r]) => [
     fechaES(x.fecha), t(TIPOS[tipoDe(x)]), NEGOCIOS[x.negocio], t(x.producto), x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? t('Sí') : '',
-    ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, t(x.dictamen)]));
+    ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, t(x.dictamen), x.inspector]));
   // las comillas evitan romper columnas; el apóstrofo, que Excel ejecute un texto como fórmula
   const celda = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';
   descargar(new Blob(['﻿' + [cab, ...filas].map(f => f.map(celda).join(';')).join('\r\n')], { type: 'text/csv' }), `inspecciones_${hoy()}.csv`);
@@ -435,6 +467,7 @@ function tarjeta(x) {
     h('summary', {}, h('b', {}, x.referencia), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, t(x.dictamen)),
       h('small', {}, `${t(TIPOS[tipoDe(x)])} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · ${t('lote {lote}', { lote: x.lote || '—' })}`)),
     h('p', {}, t('Cajas del día: {cajas} · controladas {hechas} de {muestra} · con incidencia {n}', { cajas: x.cajas, hechas: r.hechas, muestra: x.muestra, n: r.conIncidencia })),
+    x.inspector ? h('p', {}, '👤 ' + x.inspector) : '',
     h('p', {}, t('Problemas: ') + (fallos || t('ninguno'))),
     h('p', {}, t('Acciones: ') + (x.acciones || '—')),
     h('div', { class: 'fotos' }, x.fotos.map((f, i) => h('img', { src: f, alt: t('Foto {n}', { n: i + 1 }) }))),
@@ -471,6 +504,9 @@ function textosFijos() {
   $('nav [data-p="nuevo"]').textContent = t('Nuevo');
   $('nav [data-p="historial"]').textContent = t('Historial');
   $('#caja').setAttribute('aria-label', t('Control de la caja'));
+  const yo = $('#usuario');
+  yo.textContent = usuario ? '👤 ' + usuario : '';
+  yo.hidden = !usuario;
   for (const b of document.querySelectorAll('#idiomas button')) {
     b.classList.toggle('on', b.dataset.idioma === idioma);
     b.setAttribute('aria-pressed', String(b.dataset.idioma === idioma));
@@ -488,7 +524,7 @@ for (const b of document.querySelectorAll('#idiomas button'))
 // ---------- navegación ----------
 
 async function pintar() {
-  const contenido = pantalla === 'control' ? pantallaControl() : pantalla === 'curso' ? await enCurso() : pantalla === 'historial' ? await historial() : formulario();
+  const contenido = pantalla === 'quien' ? pantallaQuien() : pantalla === 'control' ? pantallaControl() : pantalla === 'curso' ? await enCurso() : pantalla === 'historial' ? await historial() : formulario();
   const y = scrollY;
   vista.replaceChildren(...contenido.filter(Boolean));
   scrollTo(0, y);
@@ -499,6 +535,7 @@ function ir(p) {
   pantalla = p;
   if (p !== 'control') { c = null; db.poner('actual', null); }
   const pestana = p === 'control' ? 'curso' : p;
+  $('nav').hidden = !usuario; // sin saber quién es no se empieza
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.p === pestana);
   pintar().then(() => scrollTo(0, 0));
 }
@@ -508,8 +545,12 @@ function abrir(control) {
   ir('control');
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => ir(b.dataset.p));
+$('#usuario').addEventListener('click', () => { nuevoUsuario = false; ir('quien'); });
 
 ponerIdioma(await db.leer('idioma'));
+creados = (await db.leer('usuarios')) || [];
+usuario = (await db.leer('usuario')) || null;
+if (usuario === 'Control de calidad') usuario = null; // el usuario genérico de antes: ahora cada persona dice quién es
 textosFijos();
 propias = (await db.leer('propias')) || {};
 const previo = await db.leer('borrador');
@@ -520,7 +561,8 @@ if (previo) {
 const lista = await db.todas();
 const actual = await db.leer('actual');
 const seguir = lista.find(x => x.id === actual && x.estado === 'abierto');
-if (seguir) abrir(seguir);
+if (!usuario) ir('quien');
+else if (seguir) abrir(seguir);
 else ir(lista.some(x => x.estado === 'abierto') ? 'curso' : 'nuevo');
 navigator.storage?.persist?.(); // pide al móvil que no borre los datos
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

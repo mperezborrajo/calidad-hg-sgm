@@ -87,6 +87,7 @@ async function paginas(x) {
       texto(`${t('Caja {n}', { n })}  ·  ${caja.hora}${conOperario ? `  ·  ${operariosDe(caja).length ? 'op ' + operariosDe(caja).join(', ') : t('operario ?')}${caja.sinNumero ? t(' (venía sin número)') : ''}` : ''}  ·  ${caja.problemas.map(p => t(p)).join(', ') || t('sin problemas')}`, { tam: 24 });
     y += 20;
   }
+  if (x.inspector) texto(`Inspector: ${x.inspector}`);
   texto(t('Acciones tomadas'), { negrita: true, tam: 32 });
   texto(x.acciones || '—');
   y += 20;

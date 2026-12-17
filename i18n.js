@@ -59,6 +59,12 @@ const PT = {
   'Copia en la nube': 'Cópia na nuvem', 'Todo subido a la nube.': 'Tudo enviado para a nuvem.', '{n} sin subir': '{n} por enviar',
   'Sin conexión': 'Sem ligação', 'Sin conexión.': 'Sem ligação.', 'No se pudo entrar: ': 'Não foi possível entrar: ',
   'Subir ahora': 'Enviar agora', 'Cerrar sesión': 'Terminar sessão', 'Usuario': 'Utilizador', 'Contraseña': 'Palavra-passe', 'Entrar y subir': 'Entrar e enviar',
+  '¿Quién eres?': 'Quem é você?', 'Cambiar de usuario': 'Mudar de utilizador', '+ Nuevo usuario': '+ Novo utilizador',
+  'Nombre': 'Nome', 'Crear usuario': 'Criar utilizador', 'Entrar': 'Entrar', 'Seguir sin subir a la nube': 'Continuar sem enviar para a nuvem',
+  'Escribe tu nombre.': 'Escreva o seu nome.', 'ese usuario ya existe': 'esse utilizador já existe',
+  'Sin conexión: se subirá cuando entres con internet.': 'Sem ligação: será enviado quando entrar com internet.',
+  'Usuario creado, pero Supabase pide confirmar el correo. Hay que desactivar esa opción.': 'Utilizador criado, mas o Supabase pede a confirmação do e-mail. É preciso desativar essa opção.',
+  'Inspector': 'Inspetor',
   'usuario o contraseña incorrectos': 'utilizador ou palavra-passe incorretos',
 
   'Inspección {referencia}': 'Inspeção {referencia}',

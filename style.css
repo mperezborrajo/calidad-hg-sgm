@@ -7,6 +7,7 @@ header img.sgm{height:auto;width:78px}
 h1{font-size:17px;margin:0;text-align:center}
 .titulo{display:flex;flex-direction:column;align-items:center;gap:2px}
 #idiomas{display:flex;gap:6px}
+#usuario{min-height:30px;padding:2px 8px;margin:0;width:auto}
 #idiomas button{border:2px solid transparent;border-radius:6px;background:none;padding:3px 5px;min-height:30px;opacity:.45;line-height:0}
 #idiomas button.on{border-color:#4e8a2f;opacity:1}
 #idiomas svg{width:30px;height:20px;border-radius:2px}
