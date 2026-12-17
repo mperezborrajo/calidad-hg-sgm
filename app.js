@@ -387,7 +387,8 @@ async function panelNube() {
   if (!nube.activa()) return null;
   return bloque(t('Copia en la nube'),
     h('div', { id: 'estado-nube' }),
-    h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')));
+    h('button', { type: 'button', class: 'boton', onclick: subir }, t('Subir ahora')),
+    h('a', { class: 'enlace', href: 'panel.html' }, '📊 ' + t('Panel de estadísticas')));
 }
 
 // ---------- quién usa el móvil ----------

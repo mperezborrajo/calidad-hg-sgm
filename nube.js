@@ -76,6 +76,21 @@ async function sesionViva() {
   }
 }
 
+// todos los controles que la nube deja ver a este usuario (para el panel de estadísticas)
+export async function leerTodo() {
+  let s = await sesionViva();
+  if (!s) {
+    const nombre = await db.leer('usuario');
+    if (!nombre) throw Object.assign(new Error('Sin usuario'), { sinUsuario: true });
+    s = await conectar(nombre);
+  }
+  const r = await fetch(config.url + '/rest/v1/inspecciones?select=*&order=creada.desc&limit=5000', {
+    headers: { apikey: config.clave, Authorization: 'Bearer ' + s.token }
+  });
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).message || 'Error ' + r.status), { status: r.status });
+  return r.json();
+}
+
 async function subirUna(x, s) {
   const fotos = [];
   for (const [i, f] of x.fotos.entries()) {
