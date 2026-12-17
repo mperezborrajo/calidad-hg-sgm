@@ -69,6 +69,9 @@ const chips = (opciones, activa, alElegir, clase = '') =>
   h('div', { class: 'chips ' + clase }, opciones.map(([v, t]) =>
     h('button', { type: 'button', class: v === activa ? 'chip on' : 'chip', 'data-v': v, 'aria-pressed': String(v === activa), onclick: () => alElegir(v) }, t)));
 
+// en recepción puede no haber referencia (mercancía a granel)
+const titulo = x => x.referencia || `${t(x.producto)} · ${t('sin referencia')}`;
+
 const campo = (titulo, control) => h('label', { class: 'campo' }, h('span', {}, titulo), control);
 const bloque = (titulo, ...hijos) => h('section', {}, h('h2', {}, titulo), hijos);
 
@@ -114,13 +117,15 @@ function formulario() {
   const refs = cat[d.producto] || [];
   const zonaMuestra = h('div', {}, textoMuestra(d.cajas, d.nivel));
   return [
-    bloque(t('¿Qué vas a controlar?'), chips(Object.entries(TIPOS).map(([v, n]) => [v, t(n)]), d.tipo, cambiarTipo, 'dos-tipos')),
+    h('section', { class: d.tipo ? null : 'falta' }, h('h2', {}, t('¿Qué vas a controlar?')),
+      chips(Object.entries(TIPOS).map(([v, n]) => [v, t(n)]), d.tipo, cambiarTipo, 'dos-tipos'),
+      d.tipo ? null : h('p', { class: 'sin-elegir' }, t('Sin seleccionar'))),
     bloque(t('1. Referencia'),
       chips(Object.entries(NEGOCIOS), d.negocio, cambiarNegocio, 'tres'),
-      campo(t('Producto'), h('select', { id: 'producto', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
-        h('option', { value: '' }, t('Elige…')), Object.keys(cat).map(p => h('option', { value: p }, t(p))))),
-      campo(t('Referencia'), h('select', { id: 'referencia', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
-        h('option', { value: '' }, t('Elige…')), refs.map(r => h('option', { value: r }, r)))),
+      campo(t('Producto'), h('select', { id: 'producto', class: d.producto ? null : 'falta', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
+        h('option', { value: '' }, '⚠ ' + t('Sin seleccionar')), Object.keys(cat).map(p => h('option', { value: p }, t(p))))),
+      campo(t(d.tipo === 'recepcion' ? 'Referencia (opcional)' : 'Referencia'), h('select', { id: 'referencia', class: d.referencia ? null : d.tipo === 'recepcion' ? 'sin' : 'falta', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
+        h('option', { value: '' }, d.tipo === 'recepcion' ? t('Sin referencia (granel)') : '⚠ ' + t('Sin seleccionar')), refs.map(r => h('option', { value: r }, r)))),
       h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, t('+ Añadir una referencia que no está')),
       h('div', { class: 'dos' },
         campo(t('Fecha'), h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteBorrador(d.tipo, d.negocio, fecha) }); } })),
@@ -132,8 +137,8 @@ function formulario() {
         })))),
     bloque(t('2. Muestreo'),
       campo(t('Cajas de hoy'), h('input', {
-        id: 'cajas', type: 'number', inputmode: 'numeric', min: 1, value: d.cajas,
-        oninput: e => { cambiar({ cajas: e.target.value }, false); zonaMuestra.replaceChildren(textoMuestra(d.cajas, d.nivel)); }
+        id: 'cajas', type: 'number', inputmode: 'numeric', min: 1, class: d.cajas ? null : 'falta', value: d.cajas,
+        oninput: e => { e.target.classList.toggle('falta', !e.target.value); cambiar({ cajas: e.target.value }, false); zonaMuestra.replaceChildren(textoMuestra(d.cajas, d.nivel)); }
       })),
       zonaMuestra,
       campo(t('Nivel de inspección'), selectorNivel(d.nivel, nivel => cambiar({ nivel })))),
@@ -143,10 +148,13 @@ function formulario() {
 
 async function empezar() {
   const m = muestra(d.cajas, d.nivel);
-  const falta = !d.tipo ? 'Falta elegir envío o recepción.' : !d.referencia ? 'Falta la referencia.' : !m ? 'Faltan las cajas de hoy.' : '';
-  if (falta) return aviso(t(falta));
+  const falta = !d.tipo ? 'Falta elegir envío o recepción.' : !d.producto ? 'Falta el producto.' : !d.referencia && d.tipo === 'envio' ? 'Falta la referencia.' : !m ? 'Faltan las cajas de hoy.' : '';
+  if (falta) {
+    $('.falta')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return aviso(t(falta));
+  }
   const lista = await db.todas();
-  const igual = lista.find(x => x.estado === 'abierto' && tipoDe(x) === d.tipo && x.negocio === d.negocio && x.referencia === d.referencia && x.lote === d.lote && x.fecha === d.fecha);
+  const igual = lista.find(x => x.estado === 'abierto' && tipoDe(x) === d.tipo && x.negocio === d.negocio && x.producto === d.producto && x.referencia === d.referencia && x.lote === d.lote && x.fecha === d.fecha);
   if (igual) {
     aviso(t('Ese control ya estaba abierto.'));
     return abrir(igual);
@@ -280,7 +288,7 @@ function pantallaControl() {
   const total = numCasillas(c);
   return [
     h('section', {},
-      h('h2', {}, c.referencia),
+      h('h2', { class: c.referencia ? null : 'sin-ref' }, titulo(c)),
       c.inspector ? h('p', { class: 'mut' }, '👤 ' + c.inspector) : null,
       h('p', { class: 'mut' }, `${t(TIPOS[tipoDe(c)])} · ${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · ${t('lote {lote}', { lote: c.lote || '—' })}`),
       h('div', { class: 'dos' },
@@ -330,7 +338,7 @@ async function enCurso() {
   return lista.map(x => {
     const r = resumen(x);
     return h('button', { type: 'button', class: 'tarjeta abierta', onclick: () => abrir(x) },
-      h('b', {}, x.referencia),
+      h('b', {}, titulo(x)),
       h('small', {}, `${t(TIPOS[tipoDe(x)])} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · ${t('lote {lote}', { lote: x.lote || '—' })}`),
       h('span', {}, t('{hechas} de {total} cajas · {n} con incidencia', { hechas: r.hechas, total: numCasillas(x), n: r.conIncidencia })));
   });
@@ -422,11 +430,11 @@ async function descargar(blob, nombre) {
 }
 
 async function compartir(x, pdf) {
-  const nombre = `calidad_${x.fecha}_${x.referencia}_${x.lote}.pdf`.replace(/[^\w.+-]+/g, '-');
+  const nombre = `calidad_${x.fecha}_${x.referencia || x.producto}_${x.lote}.pdf`.replace(/[^\w.+-]+/g, '-');
   const archivo = new File([pdf], nombre, { type: 'application/pdf' });
   if (navigator.canShare?.({ files: [archivo] })) {
     try {
-      return await navigator.share({ files: [archivo], title: t('Inspección {referencia}', { referencia: x.referencia }) });
+      return await navigator.share({ files: [archivo], title: t('Inspección {referencia}', { referencia: titulo(x) }) });
     } catch (e) {
       if (e.name === 'AbortError') return;
     }
@@ -464,7 +472,7 @@ function tarjeta(x) {
       }
     }
   },
-    h('summary', {}, h('b', {}, x.referencia), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, t(x.dictamen)),
+    h('summary', {}, h('b', {}, titulo(x)), h('span', { class: 'etiqueta ' + x.dictamen.replace(' ', '-') }, t(x.dictamen)),
       h('small', {}, `${t(TIPOS[tipoDe(x)])} · ${fechaES(x.fecha)} · ${NEGOCIOS[x.negocio]} · ${t('lote {lote}', { lote: x.lote || '—' })}`)),
     h('p', {}, t('Cajas del día: {cajas} · controladas {hechas} de {muestra} · con incidencia {n}', { cajas: x.cajas, hechas: r.hechas, muestra: x.muestra, n: r.conIncidencia })),
     x.inspector ? h('p', {}, '👤 ' + x.inspector) : '',

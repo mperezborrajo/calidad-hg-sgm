@@ -59,6 +59,8 @@ const PT = {
   'Copia en la nube': 'Cópia na nuvem', 'Todo subido a la nube.': 'Tudo enviado para a nuvem.', '{n} sin subir': '{n} por enviar',
   'Sin conexión': 'Sem ligação', 'Sin conexión.': 'Sem ligação.', 'No se pudo entrar: ': 'Não foi possível entrar: ',
   'Subir ahora': 'Enviar agora', 'Cerrar sesión': 'Terminar sessão', 'Usuario': 'Utilizador', 'Contraseña': 'Palavra-passe', 'Entrar y subir': 'Entrar e enviar',
+  'Sin seleccionar': 'Por selecionar', 'Referencia (opcional)': 'Referência (opcional)', 'Sin referencia (granel)': 'Sem referência (a granel)',
+  'sin referencia': 'sem referência', 'Falta el producto.': 'Falta o produto.',
   '¿Quién eres?': 'Quem é você?', 'Cambiar de usuario': 'Mudar de utilizador', '+ Nuevo usuario': '+ Novo utilizador',
   'Nombre': 'Nome', 'Crear usuario': 'Criar utilizador', 'Entrar': 'Entrar', 'Seguir sin subir a la nube': 'Continuar sem enviar para a nuvem',
   'Escribe tu nombre.': 'Escreva o seu nome.', 'ese usuario ya existe': 'esse utilizador já existe',

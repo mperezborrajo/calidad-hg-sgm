@@ -63,7 +63,7 @@ async function paginas(x) {
   }
 
   nueva();
-  texto(x.referencia, { negrita: true, tam: 40 });
+  texto(x.referencia || `${t(x.producto)} · ${t('sin referencia')}`, { negrita: true, tam: 40 });
   texto(`${t('Negocio: {x}', { x: NEGOCIOS[x.negocio] })}   ·   ${t('Producto: {x}', { x: t(x.producto) })}`);
   const r = resumen(x);
   const conOperario = tipoDe(x) === 'envio';
