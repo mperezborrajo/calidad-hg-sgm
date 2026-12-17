@@ -28,7 +28,7 @@ const fechaCorta = f => f.slice(8, 10) + '/' + f.slice(5, 7);
 const titulo = x => x.referencia || `${t(x.producto)} · ${t('sin referencia')}`;
 
 let filas = [];
-let filtro = { dias: 30, negocio: '', tipo: '', inspector: '' };
+let filtro = { periodo: 'hoy', negocio: '', tipo: '', inspector: '' };
 
 // ---------- datos ----------
 
@@ -64,9 +64,19 @@ function ejemplo() {
 
 // ---------- cálculos ----------
 
-function filtradas() {
-  const desde = filtro.dias ? (() => { const d = new Date(); d.setDate(d.getDate() - filtro.dias + 1); return iso(d); })() : '';
-  return filas.filter(x => (!desde || x.fecha >= desde) && (!filtro.negocio || x.negocio === filtro.negocio)
+const haceDias = n => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
+// días que cubre el periodo: [desde, hasta] (vacío = sin límite)
+function rango() {
+  const p = filtro.periodo;
+  if (p === 'hoy') return [haceDias(0), haceDias(0)];
+  if (p === 'ayer') return [haceDias(1), haceDias(1)];
+  if (p === '0') return ['', ''];
+  return [haceDias(+p - 1), ''];
+}
+
+function filtradas(sinPeriodo = false) {
+  const [desde, hasta] = sinPeriodo ? ['', ''] : rango();
+  return filas.filter(x => (!desde || x.fecha >= desde) && (!hasta || x.fecha <= hasta) && (!filtro.negocio || x.negocio === filtro.negocio)
     && (!filtro.tipo || tipoDe(x) === filtro.tipo) && (!filtro.inspector || x.inspector === filtro.inspector));
 }
 
@@ -106,14 +116,17 @@ const vacio = () => h('p', { class: 'vacio' }, t('No hay datos con estos filtros
 
 // columnas: controles por día (o por mes si se mira todo)
 function graficoDias(lista) {
-  const meses = !filtro.dias;
+  const corto = filtro.periodo === 'hoy' || filtro.periodo === 'ayer';
+  if (corto) lista = filtradas(true).filter(x => x.fecha >= haceDias(6)); // un solo día no hace gráfico: se enseñan los últimos 7
+  const dias = corto ? 7 : +filtro.periodo;
+  const meses = !dias;
   const cubo = f => (meses ? f.slice(0, 7) : f);
   const cuenta = new Map();
   for (const x of lista) cuenta.set(cubo(x.fecha), (cuenta.get(cubo(x.fecha)) || 0) + 1);
   if (!cuenta.size) return bloque(t('Controles por día'), null, vacio());
   const claves = [];
   if (meses) claves.push(...[...cuenta.keys()].sort());
-  else for (let i = filtro.dias - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); claves.push(iso(d)); }
+  else for (let i = dias - 1; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); claves.push(iso(d)); }
   const max = Math.max(...claves.map(k => cuenta.get(k) || 0));
   const etiqueta = k => (meses ? k.slice(5) + '/' + k.slice(2, 4) : fechaCorta(k));
   return bloque(t(meses ? 'Controles por mes' : 'Controles por día'), t('{n} controles en total', { n: fmt(lista.length) }),
@@ -153,6 +166,46 @@ function graficoReferencias(a) {
     tip: d => `${d.nombre}\n${t('{mal} de {cajas} cajas con problema', { mal: d.mal, cajas: d.cajas })}\n${t('{n} controles', { n: d.controles })}`,
     cabeceras: [t('Referencia'), t('Cajas con problema'), '%']
   });
+}
+
+const COL_CON = '#257de0', COL_SIN = '#e8590c', COL_HUERFANA = '#9a9a9a';
+
+// queso: cajas con número / sin número con operario / sin número y sin operario (solo envíos)
+function graficoQueso(a) {
+  const envio = a.cajas.filter(c => tipoDe(c.x) === 'envio');
+  const total = envio.length;
+  if (!total) return bloque(t('Cajas sin número'), null, vacio());
+  const sin = envio.filter(c => c.sinNumero);
+  const conOp = sin.filter(c => c.operarios.length).length;
+  const partes = [[t('Con número'), total - sin.length, COL_CON], [t('Sin número, con operario'), conOp, COL_SIN], [t('Sin número ni operario'), sin.length - conOp, COL_HUERFANA]];
+  let acum = 0;
+  const gradiente = partes.filter(p => p[1]).map(([, n, c]) => { const ini = acum; acum += (100 * n) / total; return `${c} ${ini}% ${acum}%`; }).join(',');
+  return bloque(t('Cajas sin número'), t('{n} cajas de envío controladas', { n: fmt(total) }),
+    h('div', { class: 'queso' },
+      h('div', { class: 'tarta', role: 'img', 'aria-label': partes.map(p => `${p[0]}: ${fmt(pct(p[1], total), 1)} %`).join(', '), style: `background:conic-gradient(${gradiente})` }, h('b', {}, fmt(pct(sin.length, total), 1) + ' %')),
+      h('div', { class: 'leyenda v' }, partes.map(([n, v, c]) => h('span', { tabindex: 0, 'data-tip': `${n}\n${t('{n} cajas', { n: v })} · ${fmt(pct(v, total), 1)} %` }, h('i', { style: `background:${c}` }), `${n}: ${fmt(pct(v, total), 1)} %`)))),
+    tabla([t('Tipo'), t('Cajas'), '%'], partes.map(([n, v]) => [n, fmt(v), fmt(pct(v, total), 1) + ' %'])));
+}
+
+// Pareto: a qué operarios se asocian las cajas sin número (barras + % acumulado)
+function graficoPareto(a) {
+  const sin = a.cajas.filter(c => tipoDe(c.x) === 'envio' && c.sinNumero);
+  const cuenta = new Map();
+  for (const c of sin) for (const o of c.operarios) cuenta.set(o, (cuenta.get(o) || 0) + 1);
+  const datos = [...cuenta].sort((x, y) => y[1] - x[1] || x[0] - y[0]);
+  const sub = t('{n} cajas sin número', { n: fmt(sin.length) });
+  if (!datos.length) return bloque(t('Pareto de operarios (cajas sin número)'), sub, vacio());
+  const total = datos.reduce((s, d) => s + d[1], 0), max = datos[0][1];
+  let ac = 0;
+  const pts = datos.map(([o, n], i) => { ac += n; return { o, n, ac: (100 * ac) / total, x: ((i + 0.5) / datos.length) * 100 }; });
+  const linea = pts.map(p => `${p.x},${100 - p.ac}`).join(' ');
+  return bloque(t('Pareto de operarios (cajas sin número)'), sub,
+    h('div', { class: 'pareto' },
+      Object.assign(h('div', { class: 'linea', 'aria-hidden': 'true' }), { innerHTML: `<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${linea}" fill="none" stroke="#1a1a1a" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>` }),
+      h('div', { class: 'cols' }, pts.map(p => h('div', { class: 'c', tabindex: 0, 'data-tip': `${t('Operario {n}', { n: p.o })}\n${t('{n} cajas', { n: p.n })} · ${t('acumulado')} ${fmt(p.ac)} %` }, h('i', { style: `height:${(100 * p.n) / max}%;background:${COL_SIN}` })))),
+      h('div', { class: 'ops' }, pts.map(p => h('span', {}, p.o)))),
+    h('p', { class: 'nota' }, t('Barras: cajas sin número asociadas a cada operario. Línea: % acumulado.')),
+    tabla([t('Operario'), t('Cajas'), t('% acumulado')], pts.map(p => [t('Operario {n}', { n: p.o }), fmt(p.n), fmt(p.ac, 1) + ' %'])));
 }
 
 function graficoOperarios(a) {
@@ -217,6 +270,7 @@ function pintar(recargar) {
   const a = analizar(lista);
   const inspectores = [...new Set(filas.map(x => x.inspector).filter(Boolean))].sort();
   const rechazados = lista.filter(x => x.dictamen === 'Rechazado').length;
+  const envio = a.cajas.filter(c => tipoDe(c.x) === 'envio'), sin = envio.filter(c => c.sinNumero), conOp = sin.filter(c => c.operarios.length).length;
   vista.replaceChildren(...[
     demo ? h('p', { class: 'aviso-demo' }, t('DATOS DE EJEMPLO: no son controles reales.')) : null,
     h('div', { class: 'barra' },
@@ -224,7 +278,7 @@ function pintar(recargar) {
       h('button', { type: 'button', class: 'enlace', onclick: () => { demo = !demo; filas = demo ? ejemplo() : real; filtro.inspector = ''; pintar(recargar); } }, t(demo ? 'Salir del ejemplo' : 'Ver con datos de ejemplo'))),
     !filas.length ? h('p', { class: 'vacio' }, t('Todavía no hay controles subidos a la nube.')) : null,
     h('section', {}, h('div', { class: 'filtros' },
-      selector(t('Periodo'), filtro.dias, [[7, t('Últimos 7 días')], [30, t('Últimos 30 días')], [90, t('Últimos 90 días')], [0, t('Todo')]], v => { filtro.dias = +v; pintar(recargar); }),
+      selector(t('Periodo'), filtro.periodo, [['hoy', t('Hoy')], ['ayer', t('Ayer')], ['7', t('Últimos 7 días')], ['30', t('Últimos 30 días')], ['90', t('Últimos 90 días')], ['0', t('Todo')]], v => { filtro.periodo = v; pintar(recargar); }),
       selector(t('Negocio'), filtro.negocio, [['', t('Todos')], ...Object.entries(NEGOCIOS)], v => { filtro.negocio = v; pintar(recargar); }),
       selector(t('Tipo'), filtro.tipo, [['', t('Todos')], ...Object.entries(TIPOS).map(([k, n]) => [k, t(n)])], v => { filtro.tipo = v; pintar(recargar); }),
       selector(t('Inspector'), filtro.inspector, [['', t('Todos')], ...inspectores.map(n => [n, n])], v => { filtro.inspector = v; pintar(recargar); }))),
@@ -232,8 +286,9 @@ function pintar(recargar) {
       tarjeta(t('Controles'), fmt(lista.length), t('{n} rechazados', { n: rechazados })),
       tarjeta(t('Cajas controladas'), fmt(a.cajas.length)),
       tarjeta(t('Cajas con problema'), fmt(pct(a.conProblema, a.cajas.length), 1) + ' %', `${fmt(a.conProblema)} ${t('cajas')}`),
-      tarjeta(t('Cajas sin número'), fmt(a.sinNumero), t('solo envíos'))),
-    h('div', { class: 'rejilla' }, graficoDias(lista), graficoDictamen(lista), graficoProblemas(a), graficoReferencias(a), graficoOperarios(a), tablaInspectores(lista, a), tablaUltimos(lista))
+      tarjeta(t('% cajas sin número'), fmt(pct(sin.length, envio.length), 1) + ' %', `${fmt(sin.length)} ${t('de')} ${fmt(envio.length)} · ${t('solo envíos')}`),
+      tarjeta(t('% sin número con operario'), fmt(pct(conOp, sin.length), 1) + ' %', `${fmt(conOp)} ${t('de')} ${fmt(sin.length)} ${t('cajas sin número')}`)),
+    h('div', { class: 'rejilla' }, graficoDias(lista), graficoDictamen(lista), graficoQueso(a), graficoPareto(a), graficoProblemas(a), graficoReferencias(a), graficoOperarios(a), tablaInspectores(lista, a), tablaUltimos(lista))
   ].filter(Boolean));
 }
 

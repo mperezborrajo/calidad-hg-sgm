@@ -136,3 +136,15 @@ td.num, th.num { text-align: right }
 #tip { position: fixed; z-index: 9; pointer-events: none; background: #191919; color: #fff; font-size: 13px; padding: 6px 9px; border-radius: 6px; max-width: 260px; white-space: pre-line }
 @media (max-width: 480px) { .fila { grid-template-columns: 1fr } }
   
+
+.queso{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.tarta{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;flex:none;position:relative}
+.tarta::after{content:'';position:absolute;inset:26px;border-radius:50%;background:#fff}
+.tarta b{position:relative;z-index:1;font-size:1.05rem}
+.leyenda.v{flex-direction:column;align-items:flex-start;gap:6px}
+.pareto{position:relative;height:150px;margin-top:6px}
+.pareto .linea{position:absolute;left:0;top:0;width:100%;height:calc(100% - 20px);pointer-events:none;z-index:1}.pareto svg{width:100%;height:100%;display:block}
+.pareto .cols{height:calc(100% - 20px);margin:0}
+.pareto .ops{display:flex;height:20px;font-size:.72rem;color:var(--tinta2)}
+.pareto .ops span{flex:1;text-align:center}
+.nota{font-size:.8rem;color:var(--tinta2);margin:6px 0 0}
