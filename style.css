@@ -148,3 +148,9 @@ td.num, th.num { text-align: right }
 .pareto .ops{display:flex;height:20px;font-size:.72rem;color:var(--tinta2)}
 .pareto .ops span{flex:1;text-align:center}
 .nota{font-size:.8rem;color:var(--tinta2);margin:6px 0 0}
+
+/* referencias nuevas creadas en el móvil */
+section.nuevas-ref{border:2px solid #b26a00}
+.nueva-fila{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #0001}
+.nueva-fila small{display:block;color:#666}
+.nueva-fila .enlace{display:inline;width:auto;margin:0;white-space:nowrap}
