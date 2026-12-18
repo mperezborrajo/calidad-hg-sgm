@@ -1,6 +1,6 @@
 // Permite usar la app sin cobertura. Subir VERSION cada vez que se cambie un archivo.
-const VERSION = 'calidad-23';
-const ARCHIVOS = ['./', 'index.html', 'style.css', 'app.js', 'datos.js', 'catalogo-datos.js', 'reglas.js', 'db.js', 'pdf.js', 'config.js', 'nube.js', 'i18n.js', 'panel.js',
+const VERSION = 'calidad-24';
+const ARCHIVOS = ['./', 'index.html', 'style.css', 'app.js', 'datos.js', 'catalogo-datos.js', 'reglas.js', 'db.js', 'pdf.js', 'config.js', 'nube.js', 'i18n.js', 'panel.js', 'buscador.js',
   'manifest.webmanifest', 'logo_hg.png', 'logo_sgm.png', 'icono-192.png', 'icono-512.png'];
 
 self.addEventListener('install', e => {

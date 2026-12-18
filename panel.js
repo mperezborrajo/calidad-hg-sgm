@@ -3,6 +3,7 @@ import { t, idioma } from './i18n.js';
 import { NEGOCIOS, TIPOS, tipoDe, PROBLEMAS } from './datos.js';
 import { operariosDe } from './reglas.js';
 import * as nube from './nube.js';
+import { buscable } from './buscador.js';
 
 const $ = s => document.querySelector(s);
 let vista;
@@ -293,6 +294,8 @@ function tablaUltimos(lista) {
 // ---------- pantalla ----------
 
 function selector(etiqueta, valor, opciones, alCambiar) {
+  if (opciones.length > 8) return h('label', { class: 'campo' }, h('span', {}, etiqueta),
+    buscable({ valor, opciones, alCambiar }));
   return h('label', { class: 'campo' }, h('span', {}, etiqueta),
     h('select', { value: valor, onchange: e => alCambiar(e.target.value) }, opciones.map(([v, n]) => h('option', { value: v }, n))));
 }
