@@ -1,5 +1,4 @@
 // Panel de estadísticas: lo que los compañeros han subido a la nube.
-// Primera propuesta. Con ?demo se ve con datos de ejemplo, sin entrar en la nube.
 import { t, idioma } from './i18n.js';
 import { NEGOCIOS, TIPOS, tipoDe, PROBLEMAS } from './datos.js';
 import { operariosDe } from './reglas.js';
@@ -7,7 +6,6 @@ import * as nube from './nube.js';
 
 const $ = s => document.querySelector(s);
 let vista;
-let demo = false; // datos de ejemplo, para ver el aspecto sin datos reales
 
 function h(tag, props = {}, ...hijos) {
   const e = document.createElement(tag);
@@ -31,36 +29,6 @@ let filas = [];
 let filtro = { operario: '', periodo: 'hoy', negocio: '', tipo: '', inspector: '' };
 
 // ---------- datos ----------
-
-// datos inventados, siempre los mismos, para ver el aspecto del panel
-function ejemplo() {
-  let semilla = 7;
-  const azar = () => ((semilla = (semilla * 16807) % 2147483647) / 2147483647);
-  const elige = l => l[Math.floor(azar() * l.length)];
-  const refs = [['HG', 'Tomate', 'TOMATE G'], ['HG', 'Tomate', 'TOMATE GG'], ['HG', 'Pimiento', 'PIMIENTO ROJO'], ['HG', 'Pepino', 'PEPINO'],
-    ['SGME', 'Pera', 'PERA CONF 1 MANTO'], ['SGME', 'Manzana', 'PINK LADY'], ['SGMP', 'Repollo', 'REPOLLO RIZO GRANEL'], ['SGMP', 'Naranja', 'NARANJA GRANEL'], ['SGMP', 'Pera', 'PERA ROCHA 1 MANTO']];
-  const quien = ['Angel', 'Miguel', 'Noelia'];
-  const pesos = { Podrido: 5, Calibre: 4, Peso: 2, Golpeado: 4, Deshidratado: 1, 'Mal etiquetado': 2, 'Defectos epidérmicos': 2, Quemado: 1 };
-  const lista = [];
-  for (let i = 0; i < 140; i++) {
-    const d = new Date(); d.setDate(d.getDate() - Math.floor(azar() * azar() * 70));
-    const [negocio, producto, referencia] = elige(refs);
-    const tipo = azar() < 0.25 ? 'recepcion' : 'envio';
-    const muestra = elige([3, 5, 8, 13, 20]);
-    const sesgo = referencia === 'REPOLLO RIZO GRANEL' ? 0.35 : referencia === 'PIMIENTO ROJO' ? 0.05 : 0.15;
-    const revisadas = {}, problemas = {};
-    for (let n = 1; n <= muestra; n++) {
-      const ps = azar() < sesgo ? [elige(Object.keys(pesos).flatMap(p => Array(pesos[p]).fill(p)))] : [];
-      const sin = tipo === 'envio' && azar() < 0.06;
-      revisadas[n] = { sinNumero: sin, operarios: tipo === 'envio' ? [String(1 + Math.floor(azar() * azar() * 14))] : [], problemas: ps, hora: '10:00' };
-      ps.forEach(p => (problemas[p] = (problemas[p] || 0) + 1));
-    }
-    const malas = Object.values(revisadas).filter(r => r.problemas.length).length;
-    lista.push({ id: 'ej' + i, tipo, negocio, producto, referencia: azar() < 0.1 && tipo === 'recepcion' ? '' : referencia, lote: '', inspector: elige(quien), fecha: iso(d), creada: d.toISOString(),
-      cajas: muestra * 12, muestra, controladas: muestra, problemas, revisadas, dictamen: malas / muestra > 0.3 ? 'Rechazado' : malas / muestra > 0.12 ? 'Con reservas' : 'Aceptado' });
-  }
-  return lista.sort((a, b) => b.creada.localeCompare(a.creada));
-}
 
 // ---------- cálculos ----------
 
@@ -276,10 +244,8 @@ function pintar(recargar) {
   const rechazados = lista.filter(x => x.dictamen === 'Rechazado').length;
   const envio = a.cajas.filter(c => tipoDe(c.x) === 'envio'), sin = envio.filter(c => c.sinNumero), conOp = sin.filter(c => c.operarios.length).length;
   vista.replaceChildren(...[
-    demo ? h('p', { class: 'aviso-demo' }, t('DATOS DE EJEMPLO: no son controles reales.')) : null,
     h('div', { class: 'barra' },
-      h('button', { type: 'button', class: 'boton', onclick: recargar }, '↻ ' + t('Actualizar')),
-      h('button', { type: 'button', class: 'enlace', onclick: () => { demo = !demo; filas = demo ? ejemplo() : real; filtro.inspector = ''; pintar(recargar); } }, t(demo ? 'Salir del ejemplo' : 'Ver con datos de ejemplo'))),
+      h('button', { type: 'button', class: 'boton', onclick: recargar }, '↻ ' + t('Actualizar'))),
     !filas.length ? h('p', { class: 'vacio' }, t('Todavía no hay controles subidos a la nube.')) : null,
     h('section', {}, h('div', { class: 'filtros' },
       selector(t('Periodo'), filtro.periodo, [['hoy', t('Hoy')], ['ayer', t('Ayer')], ['7', t('Últimos 7 días')], ['30', t('Últimos 30 días')], ['90', t('Últimos 90 días')], ['0', t('Todo')]], v => { filtro.periodo = v; pintar(recargar); }),
@@ -330,7 +296,7 @@ export async function montarPanel(contenedor, sigue = () => true, recargar = fal
   vista = contenedor;
   escuchar();
   tip.hidden = true;
-  if (!demo && (recargar || !real)) {
+  if (recargar || !real) {
     vista.replaceChildren(h('p', { class: 'vacio' }, t('Cargando…')));
     try {
       real = await nube.leerTodo();
@@ -342,6 +308,6 @@ export async function montarPanel(contenedor, sigue = () => true, recargar = fal
     }
   }
   if (!sigue()) return;
-  filas = demo ? ejemplo() : real;
+  filas = real;
   pintar(() => montarPanel(contenedor, sigue, true));
 }
