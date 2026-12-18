@@ -21,3 +21,6 @@ export const PROBLEMAS = ['Podrido', 'Calibre', 'Peso', 'Golpeado', 'Deshidratad
 export const ACCIONES = ['Reclasificado', 'Reetiquetado', 'Reenvasado', 'Cajas retiradas', 'Aviso al operario', 'Lote retenido'];
 export const DICTAMENES = ['Aceptado', 'Con reservas', 'Rechazado'];
 export const OPERARIOS = 30;
+// proveedores de materia prima (los de la hoja de cotizaciones de SGM de la app de stock); los nuevos se dan de alta aquí
+export const PROVEEDORES = ['A. Bernah', 'Agropaco', 'Agrovega', 'Arilfrut', 'Big Bang', 'Buendía', 'C. Burgo', 'Dasben', 'El Limonar', 'Espolegumes', 'Eurofruit', 'Fruiver', 'Fruilar',
+  'Gustavo Ferrada', 'Hortiberia', 'Hortoverin', 'Hurtos', 'Juan Rubert', 'La Coma', 'Linato', 'Norfrut', 'Nufresco', 'PAC', 'Pipin', 'Planice', 'Roque', 'Sayca', 'Torero', 'Torres'];

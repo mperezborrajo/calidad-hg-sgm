@@ -26,7 +26,7 @@ const fechaCorta = f => f.slice(8, 10) + '/' + f.slice(5, 7);
 const titulo = x => x.referencia || `${t(x.producto)} · ${t('sin referencia')}`;
 
 let filas = [];
-let filtro = { operario: '', periodo: 'hoy', negocio: '', tipo: '', inspector: '' };
+let filtro = { tipo: 'envio', operario: '', proveedor: '', lote: '', periodo: 'hoy', negocio: '', inspector: '' };
 
 // ---------- datos ----------
 
@@ -45,7 +45,8 @@ function rango() {
 function filtradas(sinPeriodo = false) {
   const [desde, hasta] = sinPeriodo ? ['', ''] : rango();
   return filas.filter(x => (!desde || x.fecha >= desde) && (!hasta || x.fecha <= hasta) && (!filtro.negocio || x.negocio === filtro.negocio)
-    && (!filtro.tipo || tipoDe(x) === filtro.tipo) && (!filtro.inspector || x.inspector === filtro.inspector));
+    && tipoDe(x) === filtro.tipo && (!filtro.inspector || x.inspector === filtro.inspector)
+    && (!filtro.proveedor || sinProv(x) === filtro.proveedor) && (!filtro.lote || sinLote(x) === filtro.lote));
 }
 
 // con filtro de operario solo cuentan las cajas donde aparece ese número
@@ -111,13 +112,13 @@ function graficoDias(lista) {
 }
 
 // barras horizontales: una sola serie, el valor al final de cada barra
-function barras(titulo, sub, datos, { valor, texto, tip, cabeceras, max }) {
+function barras(titulo, sub, datos, { valor, texto, tip, cabeceras, max, color }) {
   if (!datos.length) return bloque(titulo, sub, vacio());
   const tope = max ?? Math.max(...datos.map(valor), 1);
   return bloque(titulo, sub,
     h('div', { class: 'barras' }, datos.map(d => h('div', { class: 'fila', tabindex: 0, 'data-tip': tip(d) },
       h('div', { class: 'nom' }, d.nombre),
-      h('div', { class: 'pista' }, h('div', { class: 'b', style: `width:${(100 * valor(d)) / tope * 0.78}%` }), h('span', { class: 'n' }, texto(d)))))),
+      h('div', { class: 'pista' }, h('div', { class: 'b', style: `width:${(100 * valor(d)) / tope * 0.78}%${color ? ';background:' + color : ''}` }), h('span', { class: 'n' }, texto(d)))))),
     tabla(cabeceras, datos.map(d => [d.nombre, ...d.fila])));
 }
 
@@ -179,17 +180,74 @@ function graficoPareto(a) {
     tabla([t('Operario'), t('Cajas'), t('% acumulado')], pts.map(p => [t('Operario {n}', { n: p.o }), fmt(p.n), fmt(p.ac, 1) + ' %'])));
 }
 
-function graficoOperarios(a) {
-  const envio = a.cajas.filter(c => tipoDe(c.x) === 'envio');
-  const g = agrupar(envio.flatMap(c => c.operarios.map(o => ({ ...c, op: o }))), c => c.op).filter(d => d.cajas >= 2)
-    .sort((x, y) => y.pct - x.pct || y.cajas - x.cajas).slice(0, 8).map(d => ({ ...d, nombre: t('Operario {n}', { n: d.k }), fila: [`${d.mal}/${d.cajas}`, fmt(d.pct, 1) + ' %'] }));
-  const sin = envio.filter(c => c.sinNumero).length;
-  return barras(t('Por operario (envíos)'), t('% de cajas con problema · mínimo 2 cajas · {n} cajas sin número', { n: fmt(sin) }), g, {
-    valor: d => d.pct, texto: d => fmt(d.pct) + ' %',
-    tip: d => `${d.nombre}\n${t('{mal} de {cajas} cajas con problema', { mal: d.mal, cajas: d.cajas })}`,
-    cabeceras: [t('Operario'), t('Cajas con problema'), '%']
+// cajas de envío repartidas por operario (una caja con varios números cuenta para cada uno)
+const porOperario = a => agrupar(a.cajas.filter(c => tipoDe(c.x) === 'envio').flatMap(c => c.operarios.map(o => ({ ...c, op: o }))), c => c.op);
+
+// TOP Calidad: % de cajas controladas del operario que están bien (sin problema)
+function topCalidad(a) {
+  const g = porOperario(a).filter(d => d.cajas >= 2).map(d => ({ ...d, bien: d.cajas - d.mal, ok: 100 - d.pct }))
+    .sort((x, y) => y.ok - x.ok || y.cajas - x.cajas).slice(0, 10).map(d => ({ ...d, nombre: t('Operario {n}', { n: d.k }), fila: [`${d.bien}/${d.cajas}`, fmt(d.ok, 1) + ' %'] }));
+  return barras(t('TOP Calidad por operario'), t('% de cajas controladas que están bien · mínimo 2 cajas controladas'), g, {
+    valor: d => d.ok, texto: d => fmt(d.ok) + ' %', max: 100,
+    tip: d => `${d.nombre}\n${t('{bien} de {cajas} cajas bien', { bien: d.bien, cajas: d.cajas })} · ${fmt(d.ok, 1)} %`,
+    cabeceras: [t('Operario'), t('Cajas bien'), '%']
   });
 }
+
+// TOP Oportunidad de mejora: nº de cajas con problema por operario
+function topMejora(a) {
+  const g = porOperario(a).filter(d => d.mal > 0).sort((x, y) => y.mal - x.mal || y.pct - x.pct).slice(0, 10)
+    .map(d => ({ ...d, nombre: t('Operario {n}', { n: d.k }), fila: [fmt(d.mal), `${d.mal}/${d.cajas}`] }));
+  return barras(t('TOP Oportunidad de mejora'), t('Nº de cajas con problema por operario'), g, {
+    valor: d => d.mal, texto: d => fmt(d.mal), color: COL_SIN,
+    tip: d => `${d.nombre}\n${t('{mal} de {cajas} cajas con problema', { mal: d.mal, cajas: d.cajas })}`,
+    cabeceras: [t('Operario'), t('Cajas con problema'), t('Sobre controladas')]
+  });
+}
+
+// ---- materia prima: por proveedor y por lote de proveedor ----
+
+const sinProv = x => x.proveedor || t('Sin proveedor');
+const sinLote = x => x.lote || t('Sin lote');
+
+function graficoProveedores(a) {
+  const g = agrupar(a.cajas, c => sinProv(c.x)).sort((x, y) => y.pct - x.pct || y.cajas - x.cajas).slice(0, 10)
+    .map(d => ({ ...d, nombre: d.k, fila: [`${d.mal}/${d.cajas}`, fmt(d.pct, 1) + ' %'] }));
+  return barras(t('Por proveedor'), t('% de cajas con problema'), g, {
+    valor: d => d.pct, texto: d => fmt(d.pct) + ' %',
+    tip: d => `${d.nombre}\n${t('{mal} de {cajas} cajas con problema', { mal: d.mal, cajas: d.cajas })}\n${t('{n} controles', { n: d.controles })}`,
+    cabeceras: [t('Proveedor'), t('Cajas con problema'), '%']
+  });
+}
+
+function lotesProveedor(a) {
+  return agrupar(a.cajas, c => sinProv(c.x) + '\u0000' + sinLote(c.x)).map(d => {
+    const [prov, lote] = d.k.split('\u0000');
+    const controles = a.cajas.filter(c => sinProv(c.x) + '\u0000' + sinLote(c.x) === d.k).map(c => c.x);
+    const unicos = [...new Map(controles.map(x => [x.id, x])).values()];
+    const refs = [...new Set(unicos.map(x => titulo(x)))].join(' · ');
+    const peor = ['Rechazado', 'Con reservas', 'Aceptado'].find(v => unicos.some(x => x.dictamen === v)) || '';
+    return { ...d, prov, lote, refs, peor, nombre: `${prov} · ${lote}` };
+  }).sort((x, y) => y.pct - x.pct || y.cajas - x.cajas);
+}
+
+function graficoLotes(a) {
+  const g = lotesProveedor(a).slice(0, 10).map(d => ({ ...d, fila: [`${d.mal}/${d.cajas}`, fmt(d.pct, 1) + ' %'] }));
+  return barras(t('Por lote de proveedor'), t('% de cajas con problema · los 10 peores lotes'), g, {
+    valor: d => d.pct, texto: d => fmt(d.pct) + ' %',
+    tip: d => `${d.nombre}\n${d.refs}\n${t('{mal} de {cajas} cajas con problema', { mal: d.mal, cajas: d.cajas })}`,
+    cabeceras: [t('Lote de proveedor'), t('Cajas con problema'), '%']
+  });
+}
+
+function tablaLotes(a) {
+  const ls = lotesProveedor(a);
+  return h('section', { class: 'ancha' }, h('h2', {}, t('Lotes de proveedor'), h('small', {}, t('{n} lotes', { n: fmt(ls.length) }))),
+    ls.length ? h('div', { class: 'tabla-scroll' }, h('table', {},
+      h('thead', {}, h('tr', {}, [t('Proveedor'), t('Lote'), t('Referencia'), t('Cajas'), t('Con problema'), '%', t('Dictamen')].map((c, i) => h('th', { class: i > 2 && i < 6 ? 'num' : '' }, c)))),
+      h('tbody', {}, ls.map(d => h('tr', {}, [d.prov, d.lote, d.refs, fmt(d.cajas), fmt(d.mal), fmt(d.pct, 1) + ' %', `${COLOR[d.peor]?.[1] || ''} ${d.peor ? t(d.peor) : ''}`].map((v, i) => h('td', { class: i > 2 && i < 6 ? 'num' : '' }, v))))))) : vacio());
+}
+
 
 const COLOR = { Aceptado: ['var(--bien)', '✔', ''], 'Con reservas': ['var(--aviso)', '⚠', 'aviso'], Rechazado: ['var(--mal)', '✖', ''] };
 
@@ -220,12 +278,15 @@ function tablaInspectores(lista, a) {
 
 function tablaUltimos(lista) {
   const ult = lista.slice(0, 12);
+  const mp = filtro.tipo === 'recepcion';
+  const cab = mp ? [t('Fecha'), t('Proveedor'), t('Lote'), t('Referencia'), t('Inspector'), t('Cajas'), t('Dictamen')] : [t('Fecha'), t('Referencia'), t('Lote'), t('Inspector'), t('Cajas'), t('Dictamen')];
   return h('section', { class: 'ancha' }, h('h2', {}, t('Últimos controles')),
     ult.length ? h('div', { class: 'tabla-scroll' }, h('table', {},
-      h('thead', {}, h('tr', {}, [t('Fecha'), t('Tipo'), t('Referencia'), t('Lote'), t('Inspector'), t('Cajas'), t('Dictamen')].map(c => h('th', {}, c)))),
+      h('thead', {}, h('tr', {}, cab.map(c => h('th', {}, c)))),
       h('tbody', {}, ult.map(x => {
         const r = Object.values(x.revisadas || {});
-        return h('tr', {}, [fechaCorta(x.fecha), t(TIPOS[tipoDe(x)]), titulo(x), x.lote || '—', x.inspector || '—', `${r.filter(c => (c.problemas || []).length).length}/${r.length}`, `${COLOR[x.dictamen]?.[1] || ''} ${t(x.dictamen)}`].map(v => h('td', {}, v)));
+        const resto = [x.inspector || '—', `${r.filter(c => (c.problemas || []).length).length}/${r.length}`, `${COLOR[x.dictamen]?.[1] || ''} ${t(x.dictamen)}`];
+        return h('tr', {}, (mp ? [fechaCorta(x.fecha), sinProv(x), x.lote || '—', titulo(x), ...resto] : [fechaCorta(x.fecha), titulo(x), x.lote || '—', ...resto]).map(v => h('td', {}, v)));
       })))) : vacio());
 }
 
@@ -237,31 +298,47 @@ function selector(etiqueta, valor, opciones, alCambiar) {
 }
 
 function pintar(recargar) {
-  const lista = filtradas().filter(x => !filtro.operario || Object.values(x.revisadas || {}).some(delOperario));
+  const mp = filtro.tipo === 'recepcion';
+  const lista = filtradas().filter(x => mp || !filtro.operario || Object.values(x.revisadas || {}).some(delOperario));
   const a = analizar(lista);
-  const operarios = [...new Set(filas.flatMap(x => Object.values(x.revisadas || {}).flatMap(r => operariosDe(r).map(String))))].sort((p, q) => p - q);
-  const inspectores = [...new Set(filas.map(x => x.inspector).filter(Boolean))].sort();
+  const deTipo = filas.filter(x => tipoDe(x) === filtro.tipo);
+  const operarios = [...new Set(deTipo.flatMap(x => Object.values(x.revisadas || {}).flatMap(r => operariosDe(r).map(String))))].sort((p, q) => p - q);
+  const inspectores = [...new Set(deTipo.map(x => x.inspector).filter(Boolean))].sort();
+  const proveedores = [...new Set(deTipo.map(sinProv))].sort();
+  const lotes = [...new Set(deTipo.filter(x => !filtro.proveedor || sinProv(x) === filtro.proveedor).map(sinLote))].sort();
   const rechazados = lista.filter(x => x.dictamen === 'Rechazado').length;
-  const envio = a.cajas.filter(c => tipoDe(c.x) === 'envio'), sin = envio.filter(c => c.sinNumero), conOp = sin.filter(c => c.operarios.length).length;
+  const recarga = () => pintar(recargar);
+  const cambiaTipo = v => { Object.assign(filtro, { tipo: v, operario: '', proveedor: '', lote: '' }); recarga(); };
+  const envio = a.cajas, sin = envio.filter(c => c.sinNumero), conOp = sin.filter(c => c.operarios.length).length;
   vista.replaceChildren(...[
-    h('div', { class: 'barra' },
-      h('button', { type: 'button', class: 'boton', onclick: recargar }, '↻ ' + t('Actualizar'))),
+    h('div', { class: 'barra' }, h('button', { type: 'button', class: 'boton', onclick: recargar }, '↻ ' + t('Actualizar'))),
+    h('section', {}, h('div', { class: 'chips dos-tipos' },
+      Object.entries(TIPOS).map(([v, n]) => h('button', { type: 'button', class: v === filtro.tipo ? 'chip on' : 'chip', 'aria-pressed': String(v === filtro.tipo), onclick: () => cambiaTipo(v) }, t(n))))),
     !filas.length ? h('p', { class: 'vacio' }, t('Todavía no hay controles subidos a la nube.')) : null,
     h('section', {}, h('div', { class: 'filtros' },
-      selector(t('Periodo'), filtro.periodo, [['hoy', t('Hoy')], ['ayer', t('Ayer')], ['7', t('Últimos 7 días')], ['30', t('Últimos 30 días')], ['90', t('Últimos 90 días')], ['0', t('Todo')]], v => { filtro.periodo = v; pintar(recargar); }),
-      selector(t('Negocio'), filtro.negocio, [['', t('Todos')], ...Object.entries(NEGOCIOS)], v => { filtro.negocio = v; pintar(recargar); }),
-      selector(t('Tipo'), filtro.tipo, [['', t('Todos')], ...Object.entries(TIPOS).map(([k, n]) => [k, t(n)])], v => { filtro.tipo = v; pintar(recargar); }),
-      selector(t('Inspector'), filtro.inspector, [['', t('Todos')], ...inspectores.map(n => [n, n])], v => { filtro.inspector = v; pintar(recargar); }),
-      selector(t('Nº de operario'), filtro.operario, [['', t('Todos')], ...operarios.map(n => [n, n])], v => { filtro.operario = v; pintar(recargar); }))),
+      selector(t('Periodo'), filtro.periodo, [['hoy', t('Hoy')], ['ayer', t('Ayer')], ['7', t('Últimos 7 días')], ['30', t('Últimos 30 días')], ['90', t('Últimos 90 días')], ['0', t('Todo')]], v => { filtro.periodo = v; recarga(); }),
+      selector(t('Negocio'), filtro.negocio, [['', t('Todos')], ...Object.entries(NEGOCIOS)], v => { filtro.negocio = v; recarga(); }),
+      selector(t('Inspector'), filtro.inspector, [['', t('Todos')], ...inspectores.map(n => [n, n])], v => { filtro.inspector = v; recarga(); }),
+      mp ? selector(t('Proveedor'), filtro.proveedor, [['', t('Todos')], ...proveedores.map(n => [n, n])], v => { filtro.proveedor = v; filtro.lote = ''; recarga(); })
+        : selector(t('Nº de operario'), filtro.operario, [['', t('Todos')], ...operarios.map(n => [n, n])], v => { filtro.operario = v; recarga(); }),
+      mp ? selector(t('Lote de proveedor'), filtro.lote, [['', t('Todos')], ...lotes.map(n => [n, n])], v => { filtro.lote = v; recarga(); }) : null)),
     h('div', { class: 'tarjetas' },
       tarjeta(t('Controles'), fmt(lista.length), t('{n} rechazados', { n: rechazados })),
       tarjeta(t('Cajas controladas'), fmt(a.cajas.length)),
       tarjeta(t('Cajas con problema'), fmt(pct(a.conProblema, a.cajas.length), 1) + ' %', `${fmt(a.conProblema)} ${t('cajas')}`),
-      tarjeta(t('% cajas sin número'), fmt(pct(sin.length, envio.length), 1) + ' %', `${fmt(sin.length)} ${t('de')} ${fmt(envio.length)} · ${t('solo envíos')}`),
-      tarjeta(t('% sin número con operario'), fmt(pct(conOp, sin.length), 1) + ' %', `${fmt(conOp)} ${t('de')} ${fmt(sin.length)} ${t('cajas sin número')}`)),
-    h('div', { class: 'rejilla' }, graficoDias(lista), graficoDictamen(lista), graficoQueso(a), graficoPareto(a), graficoProblemas(a), graficoReferencias(a), graficoOperarios(a), tablaInspectores(lista, a), tablaUltimos(lista))
+      ...(mp ? [
+        tarjeta(t('Proveedores'), fmt(new Set(lista.map(sinProv)).size)),
+        tarjeta(t('Lotes de proveedor'), fmt(new Set(lista.map(x => sinProv(x) + '\u0000' + sinLote(x))).size))
+      ] : [
+        tarjeta(t('% cajas sin número'), fmt(pct(sin.length, envio.length), 1) + ' %', `${fmt(sin.length)} ${t('de')} ${fmt(envio.length)} · ${t('solo envíos')}`),
+        tarjeta(t('% sin número con operario'), fmt(pct(conOp, sin.length), 1) + ' %', `${fmt(conOp)} ${t('de')} ${fmt(sin.length)} ${t('cajas sin número')}`)
+      ])),
+    h('div', { class: 'rejilla' }, ...(mp
+      ? [graficoDias(lista), graficoDictamen(lista), graficoProveedores(a), graficoLotes(a), graficoProblemas(a), graficoReferencias(a), tablaLotes(a), tablaInspectores(lista, a), tablaUltimos(lista)]
+      : [graficoDias(lista), graficoDictamen(lista), graficoQueso(a), graficoPareto(a), topCalidad(a), topMejora(a), graficoProblemas(a), graficoReferencias(a), tablaInspectores(lista, a), tablaUltimos(lista)]))
   ].filter(Boolean));
 }
+
 
 // ---------- ayuda al pasar el dedo o el ratón ----------
 

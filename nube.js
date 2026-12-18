@@ -107,7 +107,7 @@ async function subirUna(x, s) {
   });
 }
 
-const COLUMNAS = ['id', 'inspector', 'creada', 'fecha', 'negocio', 'producto', 'referencia', 'lote', 'cajas', 'muestra', 'letra', 'nivel', 'controladas', 'problemas', 'acciones', 'dictamen'];
+const COLUMNAS = ['id', 'inspector', 'creada', 'fecha', 'negocio', 'producto', 'referencia', 'proveedor', 'lote', 'cajas', 'muestra', 'letra', 'nivel', 'controladas', 'problemas', 'acciones', 'dictamen'];
 
 // solo se suben los controles cerrados
 export const pendientes = async () => (await db.todas()).filter(x => !x.subida && x.estado !== 'abierto');

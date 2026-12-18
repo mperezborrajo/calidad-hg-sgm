@@ -1,4 +1,4 @@
-import { NEGOCIOS, CATALOGO, TIPOS, tipoDe, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS } from './datos.js';
+import { NEGOCIOS, CATALOGO, TIPOS, tipoDe, PROBLEMAS, ACCIONES, DICTAMENES, OPERARIOS, PROVEEDORES } from './datos.js';
 import { muestra, loteDefecto, completarLote,resumen, numCasillas, operariosDe } from './reglas.js';
 import * as db from './db.js';
 import { t, idioma, ponerIdioma } from './i18n.js';
@@ -26,7 +26,7 @@ function h(tag, props = {}, ...hijos) {
 const hoy = () => new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD en hora local
 const hora = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const nuevoBorrador = (negocio = 'HG') => ({
-  tipo: '', negocio, producto: '', referencia: '', fecha: hoy(), lote: '', loteManual: false, cajas: '', nivel: 'II'
+  tipo: '', negocio, producto: '', referencia: '', proveedor: '', fecha: hoy(), lote: '', loteManual: false, cajas: '', nivel: 'II'
 });
 
 let d = nuevoBorrador();  // datos del control que se va a empezar
@@ -83,7 +83,7 @@ function loteBorrador(tipo, negocio = d.negocio, fecha = d.fecha) {
 }
 
 function cambiarTipo(tipo) {
-  if (tipo !== d.tipo) cambiar({ tipo, lote: loteBorrador(tipo), loteManual: false });
+  if (tipo !== d.tipo) cambiar({ tipo, lote: loteBorrador(tipo), loteManual: false, proveedor: '' });
 }
 
 function textoMuestra(cajas, nivel) {
@@ -111,6 +111,8 @@ function formulario() {
         h('option', { value: '' }, '⚠ ' + t('Sin seleccionar')), Object.keys(cat).map(p => h('option', { value: p }, t(p))))),
       campo(t(d.tipo === 'recepcion' ? 'Referencia (opcional)' : 'Referencia'), h('select', { id: 'referencia', class: d.referencia ? null : d.tipo === 'recepcion' ? 'sin' : 'falta', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
         h('option', { value: '' }, d.tipo === 'recepcion' ? t('Sin referencia (granel)') : '⚠ ' + t('Sin seleccionar')), refs.map(r => h('option', { value: r }, r)))),
+      d.tipo !== 'recepcion' ? null : campo(t('Proveedor'), h('select', { id: 'proveedor', class: d.proveedor ? null : 'falta', value: d.proveedor, onchange: e => cambiar({ proveedor: e.target.value }) },
+        h('option', { value: '' }, '⚠ ' + t('Sin seleccionar')), PROVEEDORES.map(p => h('option', { value: p }, p)))),
       h('div', { class: 'dos' },
         campo(t('Fecha'), h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteBorrador(d.tipo, d.negocio, fecha) }); } })),
         campo(t(d.tipo === 'recepcion' ? 'Lote del proveedor' : 'Lote'), h('input', {
@@ -132,7 +134,7 @@ function formulario() {
 
 async function empezar() {
   const m = muestra(d.cajas, d.nivel);
-  const falta = !d.tipo ? 'Falta elegir envío o recepción.' : !d.producto ? 'Falta el producto.' : !d.referencia && d.tipo === 'envio' ? 'Falta la referencia.' : !m ? 'Faltan las cajas de hoy.' : '';
+  const falta = !d.tipo ? 'Falta elegir envío o recepción.' : !d.producto ? 'Falta el producto.' : !d.referencia && d.tipo === 'envio' ? 'Falta la referencia.' : d.tipo === 'recepcion' && !d.proveedor ? 'Falta el proveedor.' : !m ? 'Faltan las cajas de hoy.' : '';
   if (falta) {
     $('.falta')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return aviso(t(falta));
@@ -274,6 +276,7 @@ function pantallaControl() {
     h('section', {},
       h('h2', { class: c.referencia ? null : 'sin-ref' }, titulo(c)),
       c.inspector ? h('p', { class: 'mut' }, '👤 ' + c.inspector) : null,
+      c.proveedor ? h('p', { class: 'mut' }, '🚚 ' + t('Proveedor') + ': ' + c.proveedor) : null,
       h('p', { class: 'mut' }, `${t(TIPOS[tipoDe(c)])} · ${NEGOCIOS[c.negocio]} · ${fechaES(c.fecha)} · ${t('lote {lote}', { lote: c.lote || '—' })}`),
       h('div', { class: 'dos' },
         campo(t('Cajas de hoy'), h('input', { id: 'cajas-control', type: 'number', inputmode: 'numeric', min: 1, value: c.cajas, onchange: e => cambiarCajas(e.target.value, c.nivel) })),
@@ -449,9 +452,9 @@ async function compartir(x, pdf) {
 
 // una línea por caja controlada: así se puede filtrar en Excel por operario o por problema
 function exportarCSV(lista) {
-  const cab = ['Fecha', 'Tipo', 'Negocio', 'Producto', 'Referencia', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen', 'Inspector'].map(v => t(v));
+  const cab = ['Fecha', 'Tipo', 'Negocio', 'Producto', 'Referencia', 'Proveedor', 'Lote', 'Cajas día', 'Muestra', 'Caja', 'Hora', 'Operario', 'Venía sin número', ...PROBLEMAS, 'Acciones', 'Dictamen', 'Inspector'].map(v => t(v));
   const filas = lista.flatMap(x => Object.entries(x.revisadas || {}).map(([n, r]) => [
-    fechaES(x.fecha), t(TIPOS[tipoDe(x)]), NEGOCIOS[x.negocio], t(x.producto), x.referencia, x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? t('Sí') : '',
+    fechaES(x.fecha), t(TIPOS[tipoDe(x)]), NEGOCIOS[x.negocio], t(x.producto), x.referencia, x.proveedor || '', x.lote, x.cajas, x.muestra, n, r.hora, operariosDe(r).join(', '), r.sinNumero ? t('Sí') : '',
     ...PROBLEMAS.map(p => r.problemas.includes(p) ? 1 : ''), x.acciones, t(x.dictamen), x.inspector]));
   // las comillas evitan romper columnas; el apóstrofo, que Excel ejecute un texto como fórmula
   const celda = v => '"' + String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""') + '"';

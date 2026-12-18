@@ -67,6 +67,7 @@ async function paginas(x) {
   texto(`${t('Negocio: {x}', { x: NEGOCIOS[x.negocio] })}   ·   ${t('Producto: {x}', { x: t(x.producto) })}`);
   const r = resumen(x);
   const conOperario = tipoDe(x) === 'envio';
+  if (x.proveedor) texto(`${t('Proveedor')}: ${x.proveedor}`);
   texto(`${t('Fecha: {x}', { x: fechaES(x.fecha) })}   ·   ${t(conOperario ? 'Lote' : 'Lote del proveedor')}: ${x.lote || '—'}`);
   texto(`${t('Cajas del día: {cajas}', { cajas: x.cajas })}   ·   ${t('Muestra MIL-STD-105E: {muestra} (nivel {nivel}, letra {letra})', x)}`);
   texto(`${t('Cajas controladas: {n}', { n: r.hechas })}   ·   ${t('Con incidencia: {n}', { n: r.conIncidencia })}${conOperario ? `   ·   ${t('Sin número: {n}', { n: r.sinNumero })}` : ''}`);
