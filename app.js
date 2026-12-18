@@ -31,8 +31,6 @@ const nuevoBorrador = (negocio = 'HG') => ({
 
 let d = nuevoBorrador();  // datos del control que se va a empezar
 let c = null;             // control abierto en pantalla
-let propias = {};         // referencias añadidas a mano: { negocio: { producto: [ref] } }
-let nuevasRef = [];       // las mismas con quién y cuándo, hasta que se den de alta en la lista maestra: [{ negocio, producto, ref, por, fecha }]
 let pantalla = 'nuevo';
 let usuario = null;       // quién usa este móvil
 let creados = [];         // usuarios añadidos en este móvil
@@ -60,12 +58,8 @@ function aviso(t) {
   aviso.t = setTimeout(() => (a.hidden = true), 4000);
 }
 
-function catalogo(negocio) {
-  const todo = {};
-  for (const origen of [CATALOGO[negocio], propias[negocio] || {}])
-    for (const [p, refs] of Object.entries(origen)) todo[p] = [...new Set([...(todo[p] || []), ...refs])];
-  return todo;
-}
+// solo la lista maestra (datos.js): las referencias nuevas se dan de alta allí
+const catalogo = negocio => CATALOGO[negocio];
 
 const chips = (opciones, activa, alElegir, clase = '') =>
   h('div', { class: 'chips ' + clase }, opciones.map(([v, t]) =>
@@ -92,39 +86,6 @@ function cambiarTipo(tipo) {
   if (tipo !== d.tipo) cambiar({ tipo, lote: loteBorrador(tipo), loteManual: false });
 }
 
-function anadirReferencia() {
-  const producto = (d.producto || prompt(t('Producto (p. ej. Pera):')) || '').trim();
-  if (!producto) return;
-  const ref = (prompt(t('Nombre de la referencia de {producto}:', { producto: t(producto) })) || '').trim().toUpperCase();
-  if (!ref) return;
-  const existente = Object.entries(catalogo(d.negocio)).find(([, rs]) => rs.includes(ref));
-  if (existente) { aviso(t('Esa referencia ya existe.')); return cambiar({ producto: existente[0], referencia: ref }); }
-  const n = (propias[d.negocio] ||= {});
-  (n[producto] ||= []).push(ref);
-  nuevasRef.push({ negocio: d.negocio, producto, ref, por: usuario || '', fecha: hoy() });
-  db.poner('propias', propias);
-  db.poner('nuevasRef', nuevasRef);
-  cambiar({ producto, referencia: ref });
-}
-
-const esNueva = (negocio, producto, ref) => nuevasRef.some(x => x.negocio === negocio && x.producto === producto && x.ref === ref);
-
-// referencias creadas en el móvil que aún no están en la lista maestra: se ven marcadas para ajustarlas después
-function panelNuevas() {
-  if (!nuevasRef.length) return null;
-  const copiar = () => {
-    const txt = nuevasRef.map(x => [NEGOCIOS[x.negocio], x.producto, x.ref, x.por, x.fecha].join('\t')).join('\n');
-    navigator.clipboard?.writeText(txt).then(() => aviso(t('Lista copiada.')), () => aviso(txt));
-  };
-  return h('section', { class: 'nuevas-ref' },
-    h('h2', {}, '🆕 ' + t('Nuevas referencias creadas ({n})', { n: nuevasRef.length })),
-    h('p', { class: 'mut' }, t('Pendientes de ajustar en la lista maestra y en costes. Cuando estén dadas de alta, desaparecen solas.')),
-    nuevasRef.map(x => h('div', { class: 'nueva-fila' },
-      h('span', {}, NEGOCIOS[x.negocio] + ' · ' + t(x.producto) + ' · ', h('b', {}, x.ref), (x.por || x.fecha) ? h('small', {}, [x.por, x.fecha].filter(Boolean).join(' · ')) : null),
-      h('button', { type: 'button', class: 'enlace', onclick: () => { nuevasRef = nuevasRef.filter(y => y !== x); db.poner('nuevasRef', nuevasRef); pintar(); } }, t('Ya ajustada')))),
-    h('button', { type: 'button', class: 'enlace', onclick: copiar }, t('Copiar la lista')));
-}
-
 function textoMuestra(cajas, nivel) {
   const m = muestra(cajas, nivel);
   if (!m) return h('p', { class: 'mut' }, t('Escribe las cajas de hoy para saber cuántas controlar.'));
@@ -149,8 +110,7 @@ function formulario() {
       campo(t('Producto'), h('select', { id: 'producto', class: d.producto ? null : 'falta', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
         h('option', { value: '' }, '⚠ ' + t('Sin seleccionar')), Object.keys(cat).map(p => h('option', { value: p }, t(p))))),
       campo(t(d.tipo === 'recepcion' ? 'Referencia (opcional)' : 'Referencia'), h('select', { id: 'referencia', class: d.referencia ? null : d.tipo === 'recepcion' ? 'sin' : 'falta', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
-        h('option', { value: '' }, d.tipo === 'recepcion' ? t('Sin referencia (granel)') : '⚠ ' + t('Sin seleccionar')), refs.map(r => h('option', { value: r }, (esNueva(d.negocio, d.producto, r) ? '🆕 ' : '') + r)))),
-      h('button', { type: 'button', class: 'enlace', onclick: anadirReferencia }, t('+ Añadir una referencia que no está')),
+        h('option', { value: '' }, d.tipo === 'recepcion' ? t('Sin referencia (granel)') : '⚠ ' + t('Sin seleccionar')), refs.map(r => h('option', { value: r }, r)))),
       h('div', { class: 'dos' },
         campo(t('Fecha'), h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteBorrador(d.tipo, d.negocio, fecha) }); } })),
         campo(t(d.tipo === 'recepcion' ? 'Lote del proveedor' : 'Lote'), h('input', {
@@ -166,8 +126,7 @@ function formulario() {
       })),
       zonaMuestra,
       campo(t('Nivel de inspección'), selectorNivel(d.nivel, nivel => cambiar({ nivel })))),
-    h('button', { type: 'button', class: 'principal', onclick: empezar }, t('Empezar control')),
-    panelNuevas()
+    h('button', { type: 'button', class: 'principal', onclick: empezar }, t('Empezar control'))
   ];
 }
 
@@ -618,13 +577,6 @@ creados = (await db.leer('usuarios')) || [];
 usuario = (await db.leer('usuario')) || null;
 if (usuario === 'Control de calidad') usuario = null; // el usuario genérico de antes: ahora cada persona dice quién es
 textosFijos();
-propias = (await db.leer('propias')) || {};
-nuevasRef = (await db.leer('nuevasRef')) || [];
-// las referencias añadidas antes de existir este aviso también se marcan; las que ya están en la lista maestra dejan de ser nuevas
-for (const [negocio, porProducto] of Object.entries(propias)) for (const [producto, rs] of Object.entries(porProducto)) for (const ref of rs)
-  if (!nuevasRef.some(x => x.negocio === negocio && x.ref === ref)) nuevasRef.push({ negocio, producto, ref, por: '', fecha: '' });
-nuevasRef = nuevasRef.filter(x => !Object.values(CATALOGO[x.negocio] || {}).some(rs => rs.includes(x.ref)));
-db.poner('nuevasRef', nuevasRef);
 const previo = await db.leer('borrador');
 if (previo) {
   // un borrador vacío de otro día empieza con la fecha y el lote de hoy
