@@ -6,7 +6,14 @@ import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
 import { USUARIOS } from './config.js';
 import { montarPanel } from './panel.js';
-import { buscable } from './buscador.js';
+
+const NUEVO_PROV = '__nuevo__';
+const propios = () => { try { return JSON.parse(localStorage.getItem('proveedores_nuevos') || '[]'); } catch { return []; } };
+const listaProveedores = () => [...new Set([...PROVEEDORES, ...propios()])].sort((a, b) => a.localeCompare(b));
+const anadirProveedor = n => {
+  if (listaProveedores().some(p => p.toLowerCase() === n.toLowerCase())) return;
+  localStorage.setItem('proveedores_nuevos', JSON.stringify([...propios(), n]));
+};
 
 const $ = s => document.querySelector(s);
 const vista = $('#vista');
@@ -108,15 +115,17 @@ function formulario() {
       d.tipo ? null : h('p', { class: 'sin-elegir' }, t('Sin seleccionar'))),
     bloque(t('1. Referencia'),
       chips(Object.entries(NEGOCIOS), d.negocio, cambiarNegocio, 'tres'),
-      campo(t('Producto'), buscable({ id: 'producto', clase: d.producto ? null : 'falta', valor: d.producto,
-        opciones: [['', '⚠ ' + t('Sin seleccionar')], ...Object.keys(cat).map(p => [p, t(p)])],
-        alCambiar: v => cambiar({ producto: v, referencia: cat[v]?.length === 1 ? cat[v][0] : '' }) })),
-      campo(t(d.tipo === 'recepcion' ? 'Referencia (opcional)' : 'Referencia'), buscable({ id: 'referencia', clase: d.referencia ? null : d.tipo === 'recepcion' ? 'sin' : 'falta', valor: d.referencia, disabled: !d.producto,
-        opciones: [['', d.tipo === 'recepcion' ? t('Sin referencia (granel)') : '⚠ ' + t('Sin seleccionar')], ...refs.map(r => [r, r])],
-        alCambiar: v => cambiar({ referencia: v }) })),
-      d.tipo !== 'recepcion' ? null : campo(t('Proveedor'), buscable({ id: 'proveedor', clase: d.proveedor ? null : 'falta', valor: d.proveedor,
-        opciones: [['', '⚠ ' + t('Sin seleccionar')], ...PROVEEDORES.map(p => [p, p])],
-        alCambiar: v => cambiar({ proveedor: v }) })),
+      campo(t('Producto'), h('select', { id: 'producto', class: d.producto ? null : 'falta', value: d.producto, onchange: e => cambiar({ producto: e.target.value, referencia: cat[e.target.value]?.length === 1 ? cat[e.target.value][0] : '' }) },
+        h('option', { value: '' }, '⚠ ' + t('Sin seleccionar')), Object.keys(cat).map(p => h('option', { value: p }, t(p))))),
+      campo(t(d.tipo === 'recepcion' ? 'Referencia (opcional)' : 'Referencia'), h('select', { id: 'referencia', class: d.referencia ? null : d.tipo === 'recepcion' ? 'sin' : 'falta', value: d.referencia, disabled: !d.producto, onchange: e => cambiar({ referencia: e.target.value }) },
+        h('option', { value: '' }, d.tipo === 'recepcion' ? t('Sin referencia (granel)') : '⚠ ' + t('Sin seleccionar')), refs.map(r => h('option', { value: r }, r)))),
+      d.tipo !== 'recepcion' ? null : campo(t('Proveedor'), h('select', { id: 'proveedor', class: d.proveedor ? null : 'falta', value: d.proveedor, onchange: e => {
+          if (e.target.value !== NUEVO_PROV) return cambiar({ proveedor: e.target.value });
+          const n = (prompt(t('Nombre del proveedor nuevo')) || '').trim();
+          if (n) { anadirProveedor(n); cambiar({ proveedor: n }); } else e.target.value = d.proveedor;
+        } },
+        h('option', { value: '' }, '⚠ ' + t('Sin seleccionar')), listaProveedores().map(p => h('option', { value: p }, p)),
+        h('option', { value: NUEVO_PROV }, '➕ ' + t('Añadir proveedor nuevo')))),
       h('div', { class: 'dos' },
         campo(t('Fecha'), h('input', { type: 'date', value: d.fecha, onchange: e => { const fecha = e.target.value || hoy(); cambiar(d.loteManual ? { fecha } : { fecha, lote: loteBorrador(d.tipo, d.negocio, fecha) }); } })),
         campo(t(d.tipo === 'recepcion' ? 'Lote del proveedor' : 'Lote'), h('input', {

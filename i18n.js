@@ -91,7 +91,7 @@ const PT = {
   '{n} cajas sin número': '{n} caixas sem número', 'acumulado': 'acumulado', '% acumulado': '% acumulado',
   'Barras: cajas sin número asociadas a cada operario. Línea: % acumulado.': 'Barras: caixas sem número associadas a cada operador. Linha: % acumulado.',
   'Nº de operario': 'N.º de operador',
-  'Proveedor': 'Fornecedor', 'Falta el proveedor.': 'Falta o fornecedor.',
+  'Proveedor': 'Fornecedor', 'Falta el proveedor.': 'Falta o fornecedor.', 'Nombre del proveedor nuevo': 'Nome do novo fornecedor', 'Añadir proveedor nuevo': 'Adicionar novo fornecedor',
   'TOP Calidad por operario': 'TOP Qualidade por operador', 'TOP Oportunidad de mejora': 'TOP Oportunidade de melhoria',
   '% de cajas controladas que están bien · mínimo 2 cajas controladas': '% de caixas controladas que estão bem · mínimo 2 caixas controladas',
   '{bien} de {cajas} cajas bien': '{bien} de {cajas} caixas bem', 'Cajas bien': 'Caixas bem', 'Nº de cajas con problema por operario': 'N.º de caixas com problema por operador',
