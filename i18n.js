@@ -118,6 +118,8 @@ const PT = {
 
   // producción
   'Calidad': 'Qualidade', 'Producción': 'Produção', 'Flow': 'Flow', 'Mesa': 'Mesa', 'Polivalencia': 'Polivalência', 'Carga': 'Carga', 'Tarde': 'Tarde',
+  'Para subir a la nube, elige quién eres en el apartado Calidad.': 'Para enviar para a nuvem, escolha quem é na secção Qualidade.', '⏳ {n} partes pendientes de subir': '⏳ {n} folhas por enviar',
+  'De otros teléfonos': 'De outros telemóveis', 'De otro teléfono: solo lectura': 'De outro telemóvel: só leitura',
   'Nuevo parte de elaboración': 'Nova folha de elaboração', 'Operario que apunta': 'Operador que regista', 'Fecha de elaboración': 'Data de elaboração',
   'Día del pedido (CC)': 'Dia da encomenda (CC)', 'Crear parte': 'Criar folha', 'Partes abiertos': 'Folhas abertas', 'Partes cerrados': 'Folhas fechadas',
   'Lote {lote}': 'Lote {lote}', 'pedido {fecha}': 'encomenda {fecha}', 'Elaboración {fecha}': 'Elaboração {fecha}', '{n} productos · {hechos} de {total} palets': '{n} produtos · {hechos} de {total} paletes',

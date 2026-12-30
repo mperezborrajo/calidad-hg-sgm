@@ -141,3 +141,40 @@ export function sincronizar() {
     }
   })().finally(() => (enCurso = null)));
 }
+
+// ---------- partes de producción ----------
+
+async function sesionDelMovil() {
+  let s = await sesionViva();
+  if (s) return s;
+  const nombre = await db.leer('usuario');
+  if (!nombre) throw Object.assign(new Error('Sin usuario'), { sinUsuario: true });
+  return conectar(nombre);
+}
+
+// cada parte lo sube solo la cuenta que lo subió la primera vez: la nube no deja tocar los de otra
+export const parteSinSubir = p => !p.subidaRev || p.subidaRev !== p.rev;
+
+export async function subirPartes(partes) {
+  if (!activa() || !partes.some(parteSinSubir)) return;
+  const s = await sesionDelMovil();
+  for (const p of partes.filter(x => parteSinSubir(x) && (!x.cuenta || x.cuenta === s.email))) {
+    const rev = (p.rev ||= Date.now());
+    const { rev: _r, subidaRev: _s, cuenta: _c, ...datos } = p;
+    await pedir('/rest/v1/partes', {
+      token: s.token, cabeceras: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      cuerpo: JSON.stringify({ id: p.id, operario: p.operario, fecha: p.fecha, pedido: p.pedido, estado: p.borrado ? 'borrado' : p.estado, datos, actualizado: new Date().toISOString() })
+    });
+    p.cuenta = s.email;
+    p.subidaRev = rev;
+  }
+}
+
+export async function leerPartes() {
+  const s = await sesionDelMovil();
+  const r = await fetch(config.url + '/rest/v1/partes?select=datos&estado=neq.borrado&order=actualizado.desc&limit=200', {
+    headers: { apikey: config.clave, Authorization: 'Bearer ' + s.token }
+  });
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).message || 'Error ' + r.status), { status: r.status });
+  return (await r.json()).map(x => x.datos);
+}

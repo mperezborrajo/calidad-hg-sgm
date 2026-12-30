@@ -1,5 +1,6 @@
 // Apartado Producción: parte de elaboración (un parte por día de elaboración y día de pedido del cliente).
 import * as db from './db.js';
+import * as nube from './nube.js';
 import { t } from './i18n.js';
 import { fechaES } from './pdf.js';
 import { PERSONAL } from './personal.js';
@@ -19,6 +20,8 @@ function h(tag, props = {}, ...hijos) {
   return e;
 }
 const hoy = () => new Date().toLocaleDateString('sv-SE');
+// el pedido se prepara para el día siguiente
+const manana = () => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString('sv-SE'); };
 const hora = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 const campo = (titulo, control) => h('label', { class: 'campo' }, h('span', {}, titulo), control);
 const numero = (props = {}) => h('input', { type: 'number', inputmode: 'numeric', min: 0, ...props });
@@ -31,10 +34,62 @@ let pedidoNuevo = '';
 let verPedido = false;
 let caja = null, avisar = null, visible = () => false;
 
-const actual = () => partes.find(p => p.id === abierto);
-async function guardar() {
+let ajenos = [];        // partes subidos desde otros teléfonos (solo lectura)
+let estadoNube = '';
+let subiendo = null, espera = 0;
+
+const vivos = () => partes.filter(p => !p.borrado);
+const actual = () => vivos().find(p => p.id === abierto) || ajenos.find(p => p.id === abierto);
+const escribir = async () => {
   try { await db.poner('partes', partes); } catch { avisar(t('No se pudo guardar: revisa el espacio libre del móvil.')); }
+};
+// se guarda primero en el móvil y, a los pocos segundos, se sube
+async function guardar(p = actual()) {
+  if (p && partes.includes(p)) p.rev = Date.now();
+  await escribir();
+  clearTimeout(espera);
+  espera = setTimeout(subir, 1500);
 }
+
+function subir() {
+  return (subiendo ||= (async () => {
+    let texto = '';
+    try {
+      await nube.subirPartes(partes);
+    } catch (e) {
+      texto = e.sinUsuario ? 'Para subir a la nube, elige quién eres en el apartado Calidad.' : e.status ? e.message : 'Sin conexión';
+    }
+    await escribir();
+    estadoNube = texto;
+    pintarEstado();
+  })().finally(() => (subiendo = null)));
+}
+
+async function traer() {
+  await subir();
+  try {
+    const mios = new Set(partes.map(p => p.id));
+    ajenos = (await nube.leerPartes()).filter(p => !mios.has(p.id));
+    estadoNube = '';
+    // no se repinta si se está escribiendo en un campo
+    if (visible() && !abierto && !document.activeElement?.matches('input, select, textarea')) pintar();
+  } catch (e) {
+    if (!e.sinUsuario) estadoNube = e.status ? e.message : 'Sin conexión';
+  }
+  pintarEstado();
+}
+
+function pintarEstado() {
+  const e = document.querySelector('#nube-partes');
+  if (!e) return;
+  const n = partes.filter(p => nube.parteSinSubir(p)).length;
+  e.className = n ? 'nube no' : 'nube si';
+  e.replaceChildren(...[
+    h('b', {}, n ? t('⏳ {n} partes pendientes de subir', { n }) : t('✔ Todo subido a la nube.')),
+    estadoNube ? h('small', {}, t(estadoNube)) : null
+  ].filter(Boolean));
+}
+
 async function hecho(repintar = true) {
   await guardar();
   if (repintar) pintar();
@@ -47,8 +102,10 @@ export async function montarProduccion(contenedor, aviso, sigue) {
   if (!partes) {
     partes = (await db.leer('partes')) || [];
     abierto = (await db.leer('parteActual')) || null;
+    addEventListener('online', subir);
   }
   if (visible()) pintar();
+  traer();
 }
 
 function abrirParte(id) {
@@ -65,12 +122,13 @@ function pintar() {
   const p = actual();
   caja.replaceChildren(...(p ? pantallaParte(p) : pantallaLista()).flat(Infinity).filter(Boolean));
   scrollTo(0, y);
+  pintarEstado();
 }
 
 // ---------- lista y parte nuevo ----------
 
 function pantallaLista() {
-  pedidoNuevo ||= hoy();
+  pedidoNuevo ||= manana();
   const selector = h('select', { id: 'operario-parte', class: operario ? null : 'falta', value: operario, onchange: e => { operario = e.target.value; pintar(); } },
     h('option', { value: '' }, '⚠ ' + t('Sin seleccionar')),
     Object.entries(PERSONAL).map(([grupo, nombres]) => h('optgroup', { label: t(grupo) }, nombres.map(n => h('option', { value: n }, n)))));
@@ -78,7 +136,7 @@ function pantallaLista() {
     h('b', {}, `${t('Lote {lote}', { lote: E.loteDe(x.fecha) })} · ${t('pedido {fecha}', { fecha: fechaES(x.pedido) })}`),
     h('small', {}, x.operario),
     h('span', {}, resumenParte(x)));
-  const orden = [...partes].sort((a, b) => b.creada.localeCompare(a.creada));
+  const orden = [...vivos()].sort((a, b) => b.creada.localeCompare(a.creada));
   const lista = (titulo, l) => l.length ? [h('h2', { class: 'suelto' }, t(titulo)), l.map(tarjeta)] : null;
   return [
     h('section', {},
@@ -86,10 +144,13 @@ function pantallaLista() {
       campo(t('Operario que apunta'), selector),
       h('div', { class: 'dos' },
         campo(t('Fecha de elaboración'), h('input', { type: 'text', value: fechaES(hoy()), disabled: true })),
-        campo(t('Día del pedido (CC)'), h('input', { id: 'pedido-fecha', type: 'date', value: pedidoNuevo, onchange: e => { pedidoNuevo = e.target.value || hoy(); } }))),
+        campo(t('Día del pedido (CC)'), h('input', { id: 'pedido-fecha', type: 'date', value: pedidoNuevo, onchange: e => { pedidoNuevo = e.target.value || manana(); } }))),
       h('button', { type: 'button', class: 'principal separado', id: 'crear-parte', onclick: crear }, t('Crear parte'))),
     lista('Partes abiertos', orden.filter(x => x.estado === 'abierto')),
-    lista('Partes cerrados', orden.filter(x => x.estado !== 'abierto'))
+    lista('Partes cerrados', orden.filter(x => x.estado !== 'abierto')),
+    lista('De otros teléfonos', ajenos),
+    h('div', { id: 'nube-partes' }),
+    h('button', { type: 'button', class: 'boton', id: 'traer-partes', onclick: traer }, t('Actualizar'))
   ];
 }
 
@@ -100,8 +161,8 @@ function resumenParte(x) {
 
 async function crear() {
   if (!operario) return avisar(t('Falta el operario.'));
-  const fecha = hoy(), pedido = pedidoNuevo || fecha;
-  const igual = partes.find(x => x.estado === 'abierto' && x.fecha === fecha && x.pedido === pedido);
+  const fecha = hoy(), pedido = pedidoNuevo || manana();
+  const igual = vivos().find(x => x.estado === 'abierto' && x.fecha === fecha && x.pedido === pedido);
   if (igual) {
     avisar(t('Ese parte ya estaba abierto.'));
     return abrirParte(igual.id);
@@ -110,7 +171,7 @@ async function crear() {
   partes.push(p);
   operario = '';
   pedidoNuevo = '';
-  await guardar();
+  await guardar(p);
   abrirParte(p.id);
 }
 
@@ -119,7 +180,8 @@ async function crear() {
 const linea = (p, id) => (p.lineas[id] ||= E.lineaNueva());
 
 function pantallaParte(p) {
-  const cerrado = p.estado !== 'abierto';
+  const ajeno = !partes.includes(p); // subido desde otro teléfono: solo se mira
+  const cerrado = ajeno || p.estado !== 'abierto';
   const prods = E.productosDe(p);
   const pedidos = prods.filter(x => E.conPedido(p.lineas[x.id]));
   return [
@@ -128,15 +190,15 @@ function pantallaParte(p) {
       h('h2', {}, t('Lote {lote}', { lote: E.loteDe(p.fecha) })),
       h('p', { class: 'mut' }, `👤 ${p.operario}`),
       h('p', { class: 'mut' }, `${t('Elaboración {fecha}', { fecha: fechaES(p.fecha) })} · ${t('pedido {fecha}', { fecha: fechaES(p.pedido) })}`),
-      cerrado ? h('p', { class: 'marca si' }, t('Parte cerrado')) : null),
+      ajeno ? h('p', { class: 'marca no' }, t('De otro teléfono: solo lectura')) : cerrado ? h('p', { class: 'marca si' }, t('Parte cerrado')) : null),
     cerrado ? null : seccionPedido(p, prods, !pedidos.length),
     pedidos.map(x => tarjetaProducto(p, x, cerrado)),
-    pedidos.length ? seccionFinal(p, cerrado) : null,
-    h('button', {
+    pedidos.length ? seccionFinal(p, cerrado, ajeno) : null,
+    ajeno ? null : h('button', {
       type: 'button', class: 'enlace peligro', onclick: () => {
         if (!confirm(t('¿Borrar este parte? No se puede recuperar.'))) return;
-        partes = partes.filter(x => x.id !== p.id);
-        guardar().then(() => abrirParte(null));
+        p.borrado = true; // en la nube no se borra: se marca y deja de verse
+        guardar(p).then(() => abrirParte(null));
       }
     }, t('Borrar parte'))
   ];
@@ -202,7 +264,7 @@ const resumenCierre = l => h('div', { class: 'cierre' },
   h('p', {}, `${t('Kg de 2ª')}: ${l.segunda || 0} · ${t('Kg destrío')}: ${l.destrio || 0}${l.adelanto ? ` · ${t('Adelanto')}: ${l.adelanto}` : ''}`),
   h('p', {}, `✔ ${t('Sin cuerpos extraños')} · ✔ ${t('Categoría I')}`));
 
-function seccionFinal(p, cerrado) {
+function seccionFinal(p, cerrado, ajeno) {
   const texto = (valor, alEscribir, etiqueta) => h('textarea', { rows: 2, value: valor, placeholder: t(etiqueta), 'aria-label': t(etiqueta), disabled: cerrado, oninput: e => { alEscribir(e.target.value); guardar(); } });
   let pdf = null;
   const compartir = async () => {
@@ -223,7 +285,7 @@ function seccionFinal(p, cerrado) {
       h('details', {}, h('summary', {}, t('A rellenar por jefe de almacén')),
         JEFE.map(([clave, nombre]) => campo(t(nombre), h('input', { type: 'text', value: p.jefe[clave] || '', disabled: cerrado, oninput: e => { p.jefe[clave] = e.target.value; pdf = null; guardar(); } }))))),
     h('button', { type: 'button', class: 'boton', id: 'hoja-pdf', onclick: compartir }, t('Hoja de elaboración en PDF')),
-    cerrado
+    ajeno ? null : cerrado
       ? h('button', { type: 'button', class: 'enlace', onclick: () => { p.estado = 'abierto'; hecho(); } }, t('Reabrir parte'))
       : h('button', {
         type: 'button', class: 'principal separado', id: 'cerrar-parte', onclick: () => {
@@ -264,7 +326,7 @@ function dialogoLote(p, x) {
   const l = linea(p, x.id);
   const previo = l.lotes.at(-1);
   const cxpGuardadas = guardado('cajas_palet');
-  const origenes = [...new Set(partes.flatMap(q => Object.values(q.lineas).flatMap(q2 => q2.lotes.map(e => e.origen))))];
+  const origenes = [...new Set(vivos().flatMap(q => Object.values(q.lineas).flatMap(q2 => q2.lotes.map(e => e.origen))))];
   const lote = h('input', { id: 'f-lote', type: 'text', autocomplete: 'off', value: previo?.lote || '' });
   const origen = h('input', { id: 'f-origen', type: 'text', autocomplete: 'off', list: 'origenes', value: previo?.origen || '' });
   const palets = numero({ id: 'f-palets' });
