@@ -6,6 +6,7 @@ import { informePDF, fechaES } from './pdf.js';
 import * as nube from './nube.js';
 import { USUARIOS } from './config.js';
 import { montarPanel } from './panel.js';
+import { montarProduccion } from './produccion.js';
 
 const NUEVO_PROV = '__nuevo__';
 const propios = () => { try { return JSON.parse(localStorage.getItem('proveedores_nuevos') || '[]'); } catch { return []; } };
@@ -40,6 +41,7 @@ const nuevoBorrador = (negocio = 'HG') => ({
 let d = nuevoBorrador();  // datos del control que se va a empezar
 let c = null;             // control abierto en pantalla
 let pantalla = 'nuevo';
+let seccion = 'calidad';  // 'calidad' o 'produccion'
 let usuario = null;       // quién usa este móvil
 let creados = [];         // usuarios añadidos en este móvil
 let nuevoUsuario = false; // formulario de usuario nuevo abierto
@@ -530,14 +532,20 @@ async function historial() {
 // textos fijos de index.html y la bandera marcada
 function textosFijos() {
   document.documentElement.lang = idioma;
-  $('h1').textContent = t('Inspección de calidad');
+  const prod = seccion === 'produccion';
+  $('h1').textContent = t(prod ? 'Producción' : 'Inspección de calidad');
+  $('nav').hidden = prod || !usuario;
+  for (const b of document.querySelectorAll('#secciones button')) {
+    b.textContent = t(b.dataset.s === 'calidad' ? 'Calidad' : 'Producción');
+    b.classList.toggle('on', b.dataset.s === seccion);
+  }
   $('nav [data-p="nuevo"]').textContent = t('Nuevo');
   $('nav [data-p="panel"]').textContent = t('Panel');
   pintarNube();
   $('#caja').setAttribute('aria-label', t('Control de la caja'));
   const yo = $('#usuario');
   yo.textContent = usuario ? '👤 ' + usuario : '';
-  yo.hidden = !usuario;
+  yo.hidden = prod || !usuario; // en producción apunta el operario del parte
   for (const b of document.querySelectorAll('#idiomas button')) {
     b.classList.toggle('on', b.dataset.idioma === idioma);
     b.setAttribute('aria-pressed', String(b.dataset.idioma === idioma));
@@ -555,16 +563,18 @@ for (const b of document.querySelectorAll('#idiomas button'))
 // ---------- navegación ----------
 
 async function pintar() {
-  vista.classList.toggle('ancho', pantalla === 'panel');
+  vista.classList.toggle('ancho', seccion === 'calidad' && pantalla === 'panel');
+  if (seccion === 'produccion') return montarProduccion(vista, aviso, () => seccion === 'produccion');
   if (pantalla === 'panel') {
     const y = scrollY;
-    await montarPanel(vista, () => pantalla === 'panel');
+    await montarPanel(vista, () => seccion === 'calidad' && pantalla === 'panel');
     scrollTo(0, y);
     const abiertos = (await db.todas()).filter(x => x.estado === 'abierto').length;
     $('nav [data-p="curso"]').textContent = abiertos ? t('En curso ({n})', { n: abiertos }) : t('En curso');
     return pintarNube();
   }
   const contenido = pantalla === 'quien' ? pantallaQuien() : pantalla === 'control' ? pantallaControl() : pantalla === 'curso' ? await enCurso() : pantalla === 'historial' ? await historial() : formulario();
+  if (seccion !== 'calidad') return;
   const y = scrollY;
   vista.replaceChildren(...contenido.filter(Boolean));
   scrollTo(0, y);
@@ -576,7 +586,7 @@ function ir(p) {
   pantalla = p;
   if (p !== 'control') { c = null; db.poner('actual', null); }
   const pestana = p === 'control' ? 'curso' : p;
-  $('nav').hidden = !usuario; // sin saber quién es no se empieza
+  $('nav').hidden = seccion === 'produccion' || !usuario; // sin saber quién es no se empieza
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.p === pestana);
   pintar().then(() => scrollTo(0, 0));
 }
@@ -586,12 +596,20 @@ function abrir(control) {
   ir('control');
 }
 for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => ir(b.dataset.p));
+for (const b of document.querySelectorAll('#secciones button'))
+  b.addEventListener('click', () => {
+    seccion = b.dataset.s;
+    db.poner('seccion', seccion);
+    textosFijos();
+    pintar().then(() => scrollTo(0, 0));
+  });
 $('#usuario').addEventListener('click', () => { nuevoUsuario = false; ir('quien'); });
 
 ponerIdioma(await db.leer('idioma'));
 creados = (await db.leer('usuarios')) || [];
 usuario = (await db.leer('usuario')) || null;
 if (usuario === 'Control de calidad') usuario = null; // el usuario genérico de antes: ahora cada persona dice quién es
+seccion = (await db.leer('seccion')) === 'produccion' ? 'produccion' : 'calidad';
 textosFijos();
 const previo = await db.leer('borrador');
 if (previo) {

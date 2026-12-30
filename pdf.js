@@ -113,7 +113,11 @@ async function paginas(x) {
 }
 
 export async function informePDF(x) {
-  const hojas = await paginas(x);
+  return pdfDeLienzos(await paginas(x));
+}
+
+// cada lienzo es una página; ancho y alto de la página en puntos (A4 vertical por defecto)
+export function pdfDeLienzos(hojas, anchoPt = 595, altoPt = 842) {
   const trozos = [], posiciones = [];
   let largo = 0;
   const enc = new TextEncoder();
@@ -130,10 +134,10 @@ export async function informePDF(x) {
   hojas.forEach((c, i) => {
     const n = 3 + i * 3;
     const jpg = Uint8Array.from(atob(c.toDataURL('image/jpeg', 0.85).split(',')[1]), ch => ch.charCodeAt(0));
-    const dibujo = 'q 595 0 0 842 0 0 cm /I Do Q';
-    objeto(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${n + 1} 0 R /Resources << /XObject << /I ${n + 2} 0 R >> >> >>`);
+    const dibujo = `q ${anchoPt} 0 0 ${altoPt} 0 0 cm /I Do Q`;
+    objeto(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${anchoPt} ${altoPt}] /Contents ${n + 1} 0 R /Resources << /XObject << /I ${n + 2} 0 R >> >> >>`);
     objeto(n + 1, `<< /Length ${dibujo.length} >>`, dibujo);
-    objeto(n + 2, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
+    objeto(n + 2, `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, jpg);
   });
   const xref = largo, total = 3 + hojas.length * 3;
   meter(`xref\n0 ${total}\n0000000000 65535 f \n`);

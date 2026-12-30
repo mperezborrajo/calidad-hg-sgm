@@ -164,3 +164,30 @@ section.nuevas-ref{border:2px solid #b26a00}
 .cb-lista li:last-child{border-bottom:0}
 .cb-lista li:hover,.cb-lista li.cb-sel{background:#e8f1e6}
 .cb-nada{color:#888;cursor:default}
+
+/* ---- producción ---- */
+#secciones{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px 10px;background:#fff}
+#secciones button{border:1px solid #b9c0b5;border-radius:10px;background:#fff;min-height:40px}
+#secciones button.on{background:#1f3d14;border-color:#1f3d14;color:#fff;font-weight:700}
+.separado{margin-top:12px}
+h2.suelto{margin:16px 0 0}
+button.tarjeta.parte-cerrado{border:1px solid #d5dad2}
+.volver{text-align:left;width:auto;margin:0 0 6px}
+.fila-pedido{display:grid;grid-template-columns:1fr 76px 76px;gap:8px;align-items:center;margin-top:6px}
+.fila-pedido.cab{font-size:13px;color:#666}
+.fila-pedido input{padding:8px;text-align:center}
+.pedido{margin:0 0 10px}
+section.producto{border:2px solid transparent}
+section.producto.marcha{border-color:#4e8a2f}
+section.producto.acabado{background:#eef5ea}
+.contador{margin:6px 0;text-align:center}
+.contador b{font-size:40px}
+.palets{display:grid;grid-template-columns:1fr 70px;gap:8px}
+.palets .boton{margin:0}
+.entregas{list-style:none;margin:10px 0 0;padding:0;font-size:14px}
+.entregas li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-top:1px solid #0001}
+.entregas button{border:0;background:none;color:#c62828;min-width:40px}
+.cierre{font-size:15px}
+.cierre p{margin:6px 0}
+.check{display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:600}
+.check input{width:28px;height:28px;min-height:0;flex:none}
